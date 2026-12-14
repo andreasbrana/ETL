@@ -1,6 +1,7 @@
 
 # ETL TARI Utenti SEPi
 
+#License
 
 Copyright (c) 2026 Municipality of Pisa (Comune di Pisa).
 
@@ -18,5 +19,6 @@ See the [LICENSE](LICENSE) file for the full license text.
 ![Framework](https://img.shields.io/badge/Framework-.NET%204.8-purple)
 ![Platform](https://img.shields.io/badge/Platform-Windows-blue)
 ![Database](https://img.shields.io/badge/Database-SQL%20Server-red)
+[![License](https://img.shields.io/github/license/andreasbrana/API.Claster?label=License)](LICENSE)
 ![Status](https://img.shields.io/badge/Status-Development-orange)
 
