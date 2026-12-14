@@ -1,7 +1,7 @@
 
 # ETL TARI Utenti SEPi
 
-#License
+# License
 
 Copyright (c) 2026 Municipality of Pisa (Comune di Pisa).
 
