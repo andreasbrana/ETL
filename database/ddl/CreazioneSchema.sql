@@ -9,7 +9,7 @@ BEGIN TRY
       THROW 51002, N'Schema tari_utenti_sepi già presente: installazione iniziale non consentita. Usare verifica o migrazione.', 1;
     EXEC sys.sp_executesql N'CREATE SCHEMA [tari_utenti_sepi] AUTHORIZATION dbo;';
     COMMIT TRANSACTION;
-    PRINT N'Schema tari_utenti_sepi creato.';
+    PRINT N'Schema creato con successo.';
 END TRY
 BEGIN CATCH
     IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
