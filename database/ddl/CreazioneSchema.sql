@@ -8,6 +8,10 @@ BEGIN TRY
     IF EXISTS (SELECT 1 FROM sys.schemas WHERE name IN (N'claster_raw',N'claster_core',N'claster_serving'))
       THROW 51002, N'Schema tari_utenti_sepi già presente: installazione iniziale non consentita. Usare verifica o migrazione.', 1;
     EXEC sys.sp_executesql N'CREATE SCHEMA [tari_utenti_sepi] AUTHORIZATION dbo;';
+    EXEC sys.sp_addextendedproperty 
+        @name = N'MS_Description', 
+        @value = N'Schema contenente le tabelle degle utenti TARI gestita da SEPi', 
+        @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi';
     COMMIT TRANSACTION;
     PRINT N'Schema creato con successo.';
 END TRY
