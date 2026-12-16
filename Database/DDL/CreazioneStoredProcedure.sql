@@ -12,10 +12,11 @@ IF TRY_CONVERT(int, SERVERPROPERTY('ProductMajorVersion')) < 16 OR TRY_CONVERT(i
 IF NOT EXISTS (SELECT 1 FROM sys.databases WHERE database_id = DB_ID() AND compatibility_level = 160)
     THROW 51000, N'Compatibility level 160 richiesto. Nessuna modifica automatica.', 1;
 
--- Controlla l'esistenza dello schema 'tari_utenti_sepi' nel database corrente interrogando i metadati di sistema.
--- Se SCHEMA_ID restituisce NULL, lo schema non esiste e lo script viene bloccato prima di aprire qualsiasi transazione.
-IF SCHEMA_ID(N'tari_utenti_sepi') IS NULL
-    THROW 51000, N'Lo schema [tari_utenti_sepi] non esiste nel database corrente. Crearlo prima di eseguire lo script.', 1;
+-- Controlla l'esistenza delle tabelle 'tari_utenti_sepi.UTENTI' e 'tari_utenti_sepi.UTENTI_AGGIORNAMENTI' nel database corrente interrogando i metadati di sistema.
+-- Se OBJECT_ID restituisce NULL per almeno una delle due tabelle (filtrate per tipo 'U' = User Table), lo script viene bloccato prima di aprire qualsiasi transazione.
+IF OBJECT_ID(N'tari_utenti_sepi.UTENTI', N'U') IS NULL
+   OR OBJECT_ID(N'tari_utenti_sepi.UTENTI_AGGIORNAMENTI', N'U') IS NULL
+    THROW 51000, N'Una o entrambe le tabelle [tari_utenti_sepi].[UTENTI] e [tari_utenti_sepi].[UTENTI_AGGIORNAMENTI] non esistono nel database corrente.', 1;
 
 
 -- ============================================================================
