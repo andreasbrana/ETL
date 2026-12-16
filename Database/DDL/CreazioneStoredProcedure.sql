@@ -27,3 +27,23 @@ BEGIN TRY
 
     -- Avvia una transazione esplicita: se anche una sola istruzione DDL fallisce, tutte le modifiche precedenti vengono annullate.
     BEGIN TRANSACTION;
+
+    -- Conferma definitivamente tutte le operazioni eseguite nella transazione
+    COMMIT TRANSACTION;
+
+    -- Restituisce un messaggio informativo nei log di esecuzione del client
+    PRINT N'Stored procedure create con successo.';
+
+-- Chiude il blocco TRY e apre il blocco di gestione degli errori
+END TRY
+BEGIN CATCH
+
+    -- Verifica se esiste una transazione ancora aperta (XACT_STATE() = 1 attiva, -1 non committabile, 0 nessuna)
+    -- In caso affermativo, annulla tutte le modifiche parziali per lasciare il database pulito
+    IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+
+    -- Rilancia l'eccezione originale al chiamante mantenendo numero errore, gravità, stato e riga esatta
+    THROW;
+
+-- Chiude il blocco di gestione degli errori
+END CATCH;
