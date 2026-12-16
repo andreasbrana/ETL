@@ -83,6 +83,18 @@ BEGIN TRY
       sub_categoria nvarchar(8) COLLATE Latin1_General_CI_AS NULL,
       descrizione_categoria nvarchar(64) COLLATE Latin1_General_CI_AS NULL,
 
+      -- Estremi catastali dell'immobile (foglio, particella/numero, subalterno)
+      foglio nvarchar(8) COLLATE Latin1_General_CI_AS NULL,
+      numero nvarchar(8) COLLATE Latin1_General_CI_AS NULL,
+      subalterno nvarchar(8) COLLATE Latin1_General_CI_AS NULL,
+
+      -- Numero Componenti Familiari (NCF) del nucleo e relativa fonte di aggiornamento del dato
+      ncf nvarchar(4) COLLATE Latin1_General_CI_AS NULL,
+      fonte_aggiornamento_ncf nvarchar(32) COLLATE Latin1_General_CI_AS NULL,
+
+      -- Superficie imponibile dell'unità immobiliare espressa in metri quadri (memorizzata come testo dal CSV)
+      superficie nvarchar(16) COLLATE Latin1_General_CI_AS NULL,        
+
       -- Flag booleano (0/1) che indica se l'utenza è servita dalla raccolta Porta a Porta (PaP)
       pap bit NULL,
 
