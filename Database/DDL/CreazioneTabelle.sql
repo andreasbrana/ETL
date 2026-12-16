@@ -28,6 +28,11 @@ BEGIN TRY
     -- Avvia una transazione esplicita: se anche una sola istruzione DDL fallisce, tutte le modifiche precedenti vengono annullate.
     BEGIN TRANSACTION;
 
+    -- Verifica che la tabella 'tari_utenti_sepi.UTENTI' non sia già presente nel database corrente.
+    -- In caso affermativo, blocca l'installazione iniziale per evitare sovrascritture o conflitti sulle proprietà estese.
+    IF OBJECT_ID(N'tari_utenti_sepi.UTENTI', N'U') IS NOT NULL
+        THROW 51002, N'La tabella [tari_utenti_sepi].[UTENTI] esiste già nel database corrente. Installazione iniziale non consentita.', 1;
+
     -- ------------------------------------------------------------------------
     -- Tabella principale dell'anagrafe utenti TARI importata da SEPi
     -- ------------------------------------------------------------------------
@@ -124,6 +129,11 @@ BEGIN TRY
       ALLOW_PAGE_LOCKS = ON                 -- Abilita lock di pagina
     )
     ON [PRIMARY];                           -- Memorizza l'indice sul filegroup primario
+
+    -- Verifica che la tabella 'tari_utenti_sepi.UTENTI_AGGIORNAMENTI' non sia già presente nel database corrente.
+    -- In caso affermativo, blocca l'esecuzione ed esegue il rollback delle operazioni precedenti nella transazione.
+    IF OBJECT_ID(N'tari_utenti_sepi.UTENTI_AGGIORNAMENTI', N'U') IS NOT NULL
+        THROW 51002, N'La tabella [tari_utenti_sepi].[UTENTI_AGGIORNAMENTI] esiste già nel database corrente. Installazione iniziale non consentita.', 1;
 
     -- ------------------------------------------------------------------------
     -- Tabella di log/audit dei caricamenti ETL effettuati
