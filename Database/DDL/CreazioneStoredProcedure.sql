@@ -1,1 +1,29 @@
+-- ============================================================================
+-- 1. CONTROLLI PRELIMINARI E PREREQUISITI DI SISTEMA
+-- ============================================================================
 
+-- Verifica che la versione principale (Major Version) dell'istanza SQL Server sia almeno la 16 (SQL Server 2022).
+-- TRY_CONVERT evita errori se SERVERPROPERTY restituisce un tipo inatteso; se inferiore a 16 o NULL, interrompe l'esecuzione con errore personalizzato 51000.
+IF TRY_CONVERT(int, SERVERPROPERTY('ProductMajorVersion')) < 16 OR TRY_CONVERT(int, SERVERPROPERTY('ProductMajorVersion')) IS NULL
+    THROW 51000, N'Richiesto SQL Server 2022 (16.x) o successivo, previa approvazione DBA.', 1;
+
+-- Verifica che il database corrente abbia il livello di compatibilità impostato esattamente a 160 (SQL Server 2022).
+-- Impedisce l'esecuzione su database migrati ma lasciati in modalità compatibilità precedente, senza alterare configurazioni in automatico.
+IF NOT EXISTS (SELECT 1 FROM sys.databases WHERE database_id = DB_ID() AND compatibility_level = 160)
+    THROW 51000, N'Compatibility level 160 richiesto. Nessuna modifica automatica.', 1;
+
+-- Controlla l'esistenza dello schema 'tari_utenti_sepi' nel database corrente interrogando i metadati di sistema.
+-- Se SCHEMA_ID restituisce NULL, lo schema non esiste e lo script viene bloccato prima di aprire qualsiasi transazione.
+IF SCHEMA_ID(N'tari_utenti_sepi') IS NULL
+    THROW 51000, N'Lo schema [tari_utenti_sepi] non esiste nel database corrente. Crearlo prima di eseguire lo script.', 1;
+
+
+-- ============================================================================
+-- 2. CREAZIONE DELLE STRUTTURE DATI IN TRANSAZIONE ATOMICA
+-- ============================================================================
+
+-- Avvia il blocco di gestione delle eccezioni per intercettare eventuali errori durante la creazione degli oggetti.
+BEGIN TRY
+
+    -- Avvia una transazione esplicita: se anche una sola istruzione DDL fallisce, tutte le modifiche precedenti vengono annullate.
+    BEGIN TRANSACTION;
