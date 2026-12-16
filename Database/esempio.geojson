@@ -1,0 +1,15 @@
+```geojson
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "name": "Torre di Pisa" },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [10.3966, 43.7230]
+      }
+    }
+  ]
+}
+```
