@@ -35,6 +35,8 @@ BEGIN TRY
     -- Avvia una transazione esplicita: se anche una sola istruzione DDL fallisce, tutte le modifiche precedenti vengono annullate.
     BEGIN TRANSACTION;
 
+    -- Esegue la stored procedure
+
     -- Conferma definitivamente tutte le operazioni eseguite nella transazione
     COMMIT TRANSACTION;
 
