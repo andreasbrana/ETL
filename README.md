@@ -255,7 +255,7 @@ La [documentazione del database](Database/README.md) descrive strutture, indici,
 
 | Tecnologia | Impiego |
 |---|---|
-| C# e Microsoft .NET Framework 4.8 | Sviluppo dell'applicazione console |
+| C# 13 e Microsoft .NET Framework 4.8 | Sviluppo dell'applicazione console |
 | Microsoft Windows | Piattaforma di esecuzione |
 | Microsoft SQL Server e Transact-SQL | Gestione del database e definizione delle strutture dati |
 | CSV | Interscambio dei dati |
@@ -301,10 +301,12 @@ ETL.TariUtentiSepi/
 
 ### 10.1 Ambiente di sviluppo
 
-- Microsoft Windows e Visual Studio con supporto per C# e soluzioni `.slnx`.
+- Microsoft Windows e Visual Studio 2022 v17.14 con supporto per C# 13 e soluzioni `.slnx`.
 - .NET Framework 4.8 Developer Pack e MSBuild.
 - Git per il controllo di versione.
 - Microsoft SQL Server 2022 o successivo, con livello di compatibilità almeno pari a 160, e SQL Server Management Studio (SSMS) o equivalente per le attività sul database.
+
+Il progetto imposta esplicitamente `<LangVersion>13.0</LangVersion>` senza modificare il framework di destinazione .NET Framework 4.8. Poiché C# 13 non è la versione del linguaggio ufficialmente supportata per .NET Framework 4.8, l'uso delle singole funzionalità è subordinato alla verifica della compatibilità con il framework, il runtime e le librerie di destinazione. Le dipendenze devono essere compatibili con `net48`.
 
 ### 10.2 Ambiente di esecuzione
 
