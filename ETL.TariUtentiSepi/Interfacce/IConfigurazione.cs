@@ -1,0 +1,73 @@
+﻿namespace ETL.TariUtentiSepi.Classi
+{
+    /// <summary>
+    /// Definisce il contratto per la gestione
+    /// della configurazione applicativa.
+    /// </summary>
+    internal interface IConfigurazione
+    {
+        /// <summary>
+        /// Nome del file di configurazione.
+        /// </summary>
+        string NomeFileConfigurazione { get; }
+
+        /// <summary>
+        /// Nome del file di log.
+        /// </summary>
+        string NomeFileLog { get; }
+
+        /// <summary>
+        /// Percorso contenente i file di aggiornamento.
+        /// </summary>
+        string PercorsoFilesAggiornamento { get; }
+
+        /// <summary>
+        /// Prefisso dei file di aggiornamento.
+        /// </summary>
+        string PrefissoFilesAggiornamento { get; }
+
+        /// <summary>
+        /// Suffisso dei file di aggiornamento.
+        /// </summary>
+        string SuffissoFilesAggiornamento { get; }
+
+        /// <summary>
+        /// Estensione dei file di aggiornamento.
+        /// </summary>
+        string EstensioneFilesAggiornamento { get; }
+
+        /// <summary>
+        /// Separatore utilizzato nei file CSV.
+        /// </summary>
+        string SeparatoreCsv { get; }
+
+        /// <summary>
+        /// Schema TARI.
+        /// </summary>
+        string SchemaTari { get; }
+
+        /// <summary>
+        /// Stringa di connessione completa.
+        /// </summary>
+        string StringaConnessioneDatabase { get; }
+
+        /// <summary>
+        /// Legge il file di configurazione.
+        /// </summary>
+        /// <param name="errore">
+        /// Messaggio di errore in caso di lettura non riuscita.
+        /// </param>
+        /// <returns>
+        /// Restituisce true se la lettura è avvenuta con successo.
+        /// </returns>
+        bool Legge(out string errore);
+
+        /// <summary>
+        /// Verifica la presenza del file di configurazione.
+        /// </summary>
+        /// <returns>
+        /// Restituisce true se il file è presente.
+        /// </returns>
+        bool VerificaFile();
+    }
+}
