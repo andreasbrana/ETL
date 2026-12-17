@@ -1,4 +1,6 @@
-﻿namespace ETL.TariUtentiSepi.Classi
+﻿using System.Text;
+
+namespace ETL.TariUtentiSepi.Classi
 {
     /// <summary>
     /// Definisce il contratto per la gestione
@@ -40,6 +42,16 @@
         /// Separatore utilizzato nei file CSV.
         /// </summary>
         string SeparatoreCsv { get; }
+
+        /// <summary>
+        /// Codifica CSV dichiarata nel file di configurazione.
+        /// </summary>
+        Encoding CodificaCsv { get; }
+
+        /// <summary>
+        /// Indica la presenza obbligatoria di un separatore terminale.
+        /// </summary>
+        bool SeparatoreTerminaleCsv { get; }
 
         /// <summary>
         /// Riduzione massima percentuale della cardinalità; null disabilita il confronto.

@@ -1,5 +1,8 @@
 using System;
 using System.IO;
+using System.Data;
+using System.Reflection;
+using System.Text;
 using System.Linq;
 using ETL.TariUtentiSepi.Classi;
 
@@ -30,10 +33,10 @@ namespace ETL.TariUtentiSepi.Tests
 
         private static string Riga(string[] campi) => string.Join(Separatore.ToString(), campi);
 
-        private static void Legge(Utenze utenze, string csv)
+        private static void Legge(Utenze utenze, string csv, bool terminale = false)
         {
             using (var lettore = new StringReader(csv))
-                utenze.OttieneDati(lettore, Separatore);
+                utenze.OttieneDati(lettore, Separatore, terminale);
         }
 
         // Il database nullo garantisce che i test non possano connettersi a SQL Server.
@@ -59,12 +62,49 @@ namespace ETL.TariUtentiSepi.Tests
             throw new Exception("Attesa InvalidOperationException.");
         }
 
-        private static void RifiutaCsv(string csv)
+        private static void RifiutaCsv(string csv, bool terminale = false)
         {
             var utenze = NuovaUtenza();
-            Rifiuta(() => Legge(utenze, csv));
+            Rifiuta(() => Legge(utenze, csv, terminale));
             // Deve fallire PRIMA di accedere alla connessione (che qui non esiste).
             Rifiuta(() => utenze.SovrascriveDati());
+        }
+
+        private static void LeggeBytes(Utenze utenze, byte[] bytes, string codifica, bool terminale = true)
+        {
+            Asserisce(Configurazione.ProvaInterpretaCodificaCsv(codifica, out Encoding encoding));
+            using (var flusso = new MemoryStream(bytes))
+                utenze.OttieneDati(flusso, encoding, Separatore, terminale);
+        }
+
+        private static void RifiutaBytes(byte[] bytes, string codifica)
+        {
+            var utenze = NuovaUtenza();
+            Rifiuta(() => LeggeBytes(utenze, bytes, codifica));
+            Rifiuta(() => utenze.SovrascriveDati());
+        }
+
+        private static void AsserisceValore(Utenze utenze, string colonna, object atteso)
+        {
+            var campo = typeof(Utenze).GetField("_tabellaDati", BindingFlags.Instance | BindingFlags.NonPublic);
+            var tabella = (DataTable)campo.GetValue(utenze);
+            Asserisce(tabella.Rows.Count == 1 && Equals(tabella.Rows[0][colonna], atteso));
+        }
+
+        private static void VerificaVirgolette(string denominazione, bool terminale)
+        {
+            var campi = CreaRecord();
+            campi[1] = denominazione;
+            string fine = terminale ? ";" : "";
+            var utenze = NuovaUtenza();
+            Legge(utenze, Header + fine + "\n" + Riga(campi) + fine, terminale);
+            AsserisceValore(utenze, "Cognome/Denominazione", denominazione);
+        }
+
+        private static void VerificaCodifica(string valore, int codePage)
+        {
+            Asserisce(Configurazione.ProvaInterpretaCodificaCsv(valore, out Encoding encoding));
+            Asserisce(encoding.CodePage == codePage && encoding.DecoderFallback is DecoderExceptionFallback);
         }
 
         private static void Soglia(string valore, decimal? attesa)
@@ -82,6 +122,12 @@ namespace ETL.TariUtentiSepi.Tests
         {
             string record = Riga(CreaRecord());
             string csvValido = Header + "\n" + record;
+            string csvTerminale = Header + ";\n" + record + ";";
+            const string nomeUnicode = "CITTÀ D’INGEGNO";
+            string csvUnicode = Header + ";\n" + Riga(CreaRecord(nomeUnicode)) + ";";
+            byte[] cp1252 = Encoding.GetEncoding(1252).GetBytes(csvUnicode);
+            byte[] utf8 = Encoding.UTF8.GetBytes(csvUnicode);
+            byte[] utf8Bom = new byte[] { 0xEF, 0xBB, 0xBF }.Concat(utf8).ToArray();
             var tests = new (string Nome, Action Esegui)[]
             {
                 ("File vuoto", () => RifiutaCsv("")),
@@ -95,8 +141,8 @@ namespace ETL.TariUtentiSepi.Tests
                 ("Record con campi in eccesso", () => RifiutaCsv(csvValido + ";X")),
                 ("Record di soli separatori", () => RifiutaCsv(Header + "\n" + new string(Separatore, 29))),
                 ("Record vuoto dopo un record valido", () => RifiutaCsv(csvValido + "\n" + new string(Separatore, 29))),
-                ("Record con soli campi qualificati vuoti", () => RifiutaCsv(Header + "\n" + Riga(Enumerable.Repeat("\"\"", 30).ToArray()))),
-                ("Campo qualificato non supportato", () => RifiutaCsv(Header + "\n" + Riga(CreaRecord("\"SINTETICO\"")))),
+                ("Record con sole virgolette letterali", () => RifiutaCsv(Header + "\n" + Riga(Enumerable.Repeat("\"\"", 30).ToArray()))),
+                ("Virgolette letterali conservate senza terminatore", () => VerificaVirgolette("\"SINTETICO\"", false)),
                 ("Record vuoto nelle colonne importate con campo aggiuntivo valorizzato", () => RifiutaCsv(Header + ";Extra\n" + new string(Separatore, 30) + "X")),
                 ("Record privo di valori utili dopo normalizzazione", () =>
                 {
@@ -117,6 +163,72 @@ namespace ETL.TariUtentiSepi.Tests
                     var utenze = NuovaUtenza();
                     Legge(utenze, csvValido);
                     Rifiuta(() => Legge(utenze, Header));
+                    Rifiuta(() => utenze.SovrascriveDati());
+                }),
+                ("Tracciato SEPi con separatore terminale e campo finale vuoto", () =>
+                {
+                    var utenze = NuovaUtenza();
+                    Legge(utenze, csvTerminale, true);
+                    AsserisceValore(utenze, "Codice soggetto", "00000001");
+                    AsserisceValore(utenze, "Superficie", DBNull.Value);
+                }),
+                ("Separatore terminale con superficie valorizzata", () =>
+                {
+                    var campi = CreaRecord();
+                    campi[29] = "123,00";
+                    var utenze = NuovaUtenza();
+                    Legge(utenze, Header + ";\n" + Riga(campi) + ";", true);
+                    AsserisceValore(utenze, "Superficie", "123");
+                }),
+                ("Intestazione senza terminatore obbligatorio", () => RifiutaCsv(Header + "\n" + record + ";", true)),
+                ("Record senza terminatore obbligatorio", () =>
+                {
+                    var campi = CreaRecord();
+                    campi[29] = "123";
+                    RifiutaCsv(Header + ";\n" + Riga(campi), true);
+                }),
+                ("Record senza terminatore con ultimo campo vuoto", () => RifiutaCsv(Header + ";\n" + record, true)),
+                ("Terminatore aggiuntivo nell'intestazione", () => RifiutaCsv(Header + ";;\n" + record + ";", true)),
+                ("Terminatore aggiuntivo nel record", () => RifiutaCsv(csvTerminale + ";", true)),
+                ("Terminatore disabilitato ma presente", () => RifiutaCsv(csvTerminale)),
+                ("Sola intestazione con terminatore", () => RifiutaCsv(Header + ";", true)),
+                ("Record privo di valori con terminatore", () => RifiutaCsv(Header + ";\n" + new string(Separatore, 30), true)),
+                ("Record di sole virgolette con terminatore", () => RifiutaCsv(Header + ";\n" + Riga(Enumerable.Repeat("\"\"", 30).ToArray()) + ";", true)),
+                ("Virgolette letterali con terminatore", () => VerificaVirgolette("DITTA \"SINTETICA\"", true)),
+                ("Virgolette iniziali non bilanciate", () => VerificaVirgolette("\"DITTA SINTETICA", true)),
+                ("Separatore all'interno di virgolette non supportato", () => RifiutaCsv(Header + ";\n" + Riga(CreaRecord("\"SINT;ETICO\"")) + ";", true)),
+                ("Codifica Windows-1252 esplicita", () => VerificaCodifica("windows-1252", 1252)),
+                ("Codifica UTF-8 esplicita", () => VerificaCodifica("utf-8", 65001)),
+                ("Codifica mancante", () => Asserisce(!Configurazione.ProvaInterpretaCodificaCsv(null, out _))),
+                ("Codifica vuota", () => Asserisce(!Configurazione.ProvaInterpretaCodificaCsv("", out _))),
+                ("Codifica non supportata", () => Asserisce(!Configurazione.ProvaInterpretaCodificaCsv("utf-16", out _))),
+                ("Byte Windows-1252 conservati", () =>
+                {
+                    var utenze = NuovaUtenza();
+                    LeggeBytes(utenze, cp1252, "windows-1252");
+                    AsserisceValore(utenze, "Nome", nomeUnicode);
+                }),
+                ("UTF-8 senza BOM", () =>
+                {
+                    var utenze = NuovaUtenza();
+                    LeggeBytes(utenze, utf8, "utf-8");
+                    AsserisceValore(utenze, "Nome", nomeUnicode);
+                }),
+                ("UTF-8 con BOM", () =>
+                {
+                    var utenze = NuovaUtenza();
+                    LeggeBytes(utenze, utf8Bom, "utf-8");
+                    AsserisceValore(utenze, "Nome", nomeUnicode);
+                }),
+                ("BOM UTF-8 incompatibile con Windows-1252", () => RifiutaBytes(utf8Bom, "windows-1252")),
+                ("BOM UTF-16 incompatibile", () => RifiutaBytes(new byte[] { 0xFF, 0xFE }.Concat(utf8).ToArray(), "utf-8")),
+                ("BOM UTF-32 incompatibile", () => RifiutaBytes(new byte[] { 0x00, 0x00, 0xFE, 0xFF }.Concat(cp1252).ToArray(), "windows-1252")),
+                ("Byte Windows-1252 non validi in UTF-8", () => RifiutaBytes(cp1252, "utf-8")),
+                ("Errore di decodifica invalida acquisizione precedente", () =>
+                {
+                    var utenze = NuovaUtenza();
+                    LeggeBytes(utenze, utf8, "utf-8");
+                    Rifiuta(() => LeggeBytes(utenze, cp1252, "utf-8"));
                     Rifiuta(() => utenze.SovrascriveDati());
                 }),
                 ("Sovrascrittura senza acquisizione", () => Rifiuta(() => NuovaUtenza().SovrascriveDati())),

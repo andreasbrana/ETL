@@ -424,8 +424,9 @@ namespace ETL.TariUtentiSepi.Classi
 
             try
             {
-                using (var lettore = new StreamReader(fileAggiornamento))
-                    OttieneDati(lettore, separatoreCsv);
+                using (var flusso = File.OpenRead(fileAggiornamento))
+                    OttieneDati(flusso, _database.Configurazione.CodificaCsv,
+                        separatoreCsv, _database.Configurazione.SeparatoreTerminaleCsv);
             }
             catch
             {
@@ -434,8 +435,64 @@ namespace ETL.TariUtentiSepi.Classi
             }
         }
 
+        // La lettura da Stream permette anche il collaudo con byte sintetici in memoria.
+        internal void OttieneDati(Stream flusso, Encoding codifica, char separatoreCsv, bool separatoreTerminale)
+        {
+            AzzeraAcquisizione();
+
+            try
+            {
+                using (StreamReader lettore = CreaLettoreCsv(flusso, codifica))
+                    OttieneDati(lettore, separatoreCsv, separatoreTerminale);
+            }
+            catch
+            {
+                AzzeraAcquisizione();
+                throw;
+            }
+        }
+
+        // Il proprietario del flusso ne mantiene la responsabilità del rilascio.
+        private static StreamReader CreaLettoreCsv(Stream flusso, Encoding codifica)
+        {
+            if (flusso == null || !flusso.CanRead || !flusso.CanSeek)
+                throw new InvalidOperationException("flusso CSV non leggibile o non posizionabile");
+
+            if (codifica == null || (codifica.CodePage != 1252 && codifica.CodePage != 65001))
+                throw new InvalidOperationException("codifica CSV non configurata o non supportata");
+
+            // Verifica il BOM senza permettere a StreamReader di cambiare codifica.
+            long posizione = flusso.Position;
+            var prefisso = new byte[4];
+            int letti = 0;
+            while (letti < prefisso.Length)
+            {
+                int n = flusso.Read(prefisso, letti, prefisso.Length - letti);
+                if (n == 0)
+                    break;
+                letti += n;
+            }
+
+            bool bomUtf8 = letti >= 3 && prefisso[0] == 0xEF && prefisso[1] == 0xBB && prefisso[2] == 0xBF;
+            // UTF-32 LE condivide il prefisso di UTF-16 LE.
+            bool bomNonSupportato =
+                (letti >= 2 && ((prefisso[0] == 0xFF && prefisso[1] == 0xFE)
+                    || (prefisso[0] == 0xFE && prefisso[1] == 0xFF)))
+                || (letti >= 4 && prefisso[0] == 0x00 && prefisso[1] == 0x00
+                    && prefisso[2] == 0xFE && prefisso[3] == 0xFF);
+
+            if (bomNonSupportato || (bomUtf8 && codifica.CodePage != 65001))
+                throw new InvalidOperationException("BOM del file CSV incompatibile con la codifica configurata");
+
+            // Il solo BOM UTF-8 coerente con la configurazione viene consumato.
+            flusso.Position = posizione + (bomUtf8 ? 3 : 0);
+
+            return new StreamReader(flusso, codifica, detectEncodingFromByteOrderMarks: false,
+                bufferSize: 1024, leaveOpen: true);
+        }
+
         // Il TextReader consente di esercitare la stessa validazione con dati sintetici, senza accedere a SQL Server.
-        internal void OttieneDati(TextReader lettore, char separatoreCsv)
+        internal void OttieneDati(TextReader lettore, char separatoreCsv, bool separatoreTerminale = false)
         {
             AzzeraAcquisizione();
 
@@ -445,8 +502,7 @@ namespace ETL.TariUtentiSepi.Classi
                 if (string.IsNullOrWhiteSpace(rigaIntestazione))
                     throw new InvalidOperationException("file CSV vuoto o privo di intestazione");
 
-                // Mantiene il formato delimitato e la codifica utilizzati dal progetto.
-                string[] intestazione = rigaIntestazione.Split(separatoreCsv);
+                string[] intestazione = SeparaCampi(rigaIntestazione, separatoreCsv, separatoreTerminale, 1);
                 var indicePerNome = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
                 for (int i = 0; i < intestazione.Length; i++)
@@ -476,13 +532,7 @@ namespace ETL.TariUtentiSepi.Classi
                     if (string.IsNullOrWhiteSpace(riga))
                         continue;
 
-                    string[] campi = riga.Split(separatoreCsv);
-
-                    // Il formato con campi qualificati non è definito: non interpretarli
-                    // come testo utile (ad esempio le virgolette che racchiudono un valore vuoto).
-                    if (campi.Any(campo => campo.TrimStart().StartsWith("\"", StringComparison.Ordinal)))
-                        throw new InvalidOperationException(
-                            $"riga CSV {numeroRiga}: campi qualificati da virgolette non supportati dal tracciato corrente");
+                    string[] campi = SeparaCampi(riga, separatoreCsv, separatoreTerminale, numeroRiga);
 
                     if (campi.Length != intestazione.Length)
                         throw new InvalidOperationException(
@@ -501,7 +551,10 @@ namespace ETL.TariUtentiSepi.Classi
                             throw new InvalidOperationException(
                                 $"riga CSV {numeroRiga}: la colonna '{colonna.ColumnName}' supera la lunghezza massima {colonna.MaxLength}");
 
-                        if (!string.IsNullOrWhiteSpace(valoreNormalizzato))
+                        // Le virgolette sono caratteri letterali; da sole (anche con spazi)
+                        // non devono trasformare una riga senza dati in un record acquisibile.
+                        if (valoreNormalizzato != null &&
+                            valoreNormalizzato.Any(carattere => carattere != '"' && !char.IsWhiteSpace(carattere)))
                             contieneDatiUtili = true;
 
                         rigaTabella[colonna.ColumnName] = (object)valoreNormalizzato ?? DBNull.Value;
@@ -518,12 +571,36 @@ namespace ETL.TariUtentiSepi.Classi
                 VerificaPresenzaRecord();
                 _datiValidati = true;
             }
+            catch (DecoderFallbackException)
+            {
+                AzzeraAcquisizione();
+                // Non riportare byte o valori personali nel messaggio diagnostico.
+                throw new InvalidOperationException(
+                    "sequenza di byte non valida per la codifica CSV configurata. Aggiornamento annullato");
+            }
             catch
             {
                 // Impedisce il riutilizzo di dati parziali o di una precedente acquisizione.
                 AzzeraAcquisizione();
                 throw;
             }
+        }
+
+        // Dialetto delimitato SEPi: una riga fisica per record e virgolette letterali.
+        private static string[] SeparaCampi(string riga, char separatoreCsv, bool separatoreTerminale, long numeroRiga)
+        {
+            if (separatoreTerminale)
+            {
+                if (riga.Length == 0 || riga[riga.Length - 1] != separatoreCsv)
+                    throw new InvalidOperationException(
+                        $"riga CSV {numeroRiga}: separatore terminale obbligatorio assente");
+
+                // Rimuove esattamente il delimitatore di fine riga, mai gli altri separatori.
+                // Anche un ultimo campo informativo vuoto mantiene la propria posizione.
+                riga = riga.Substring(0, riga.Length - 1);
+            }
+
+            return riga.Split(separatoreCsv);
         }
 
         private void AzzeraAcquisizione()

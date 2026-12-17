@@ -181,7 +181,19 @@ Il flusso SEPi è uno snapshot completo. Prima di aprire la transazione di caric
 - Verifica delle lunghezze dei valori normalizzati rispetto alle colonne `nvarchar(n)` del DDL (unità UTF-16); i valori non vengono troncati e il messaggio di errore non riporta i dati personali.
 - Presenza di almeno un record acquisibile. In caso di errore, l'insieme dei dati parzialmente letti viene scartato e non è consentito chiamare la procedura di sovrascrittura.
 
-La verifica si ripete prima della transazione e prima della copia massiva. Il parser conserva il formato corrente: una riga fisica per record e separatore configurato. In assenza della specifica sul qualificatore testuale, i record con campi che iniziano con virgolette doppie (anche dopo spazi iniziali) vengono rifiutati preventivamente, anziché interpretare erroneamente le virgolette come dati utili. La gestione di campi qualificati, delimitatori nei valori e record multilinea richiede la definizione del tracciato di interscambio con SEPi. Non si introduce un nuovo dialetto CSV implicitamente.
+La verifica si ripete prima della transazione e prima della copia massiva.
+
+#### Adeguamento al tracciato SEPi (P0.03-bis)
+
+L'analisi di uno snapshot SEPi del 16 dicembre 2026 ha evidenziato 30 campi informativi, un separatore `;` terminale nell'intestazione e in ogni record, righe LF, assenza di BOM, byte compatibili con Windows-1252 e virgolette doppie presenti come caratteri letterali. La formalizzazione di tali caratteristiche da parte di SEPi resta necessaria.
+
+- La codifica è dichiarata obbligatoriamente nel file INI: `windows-1252` o `utf-8`. Non viene rilevata automaticamente. La decodifica non sostituisce sequenze non valide con caratteri di rimpiazzo.
+- Un BOM UTF-8 è ammesso solo con `utf-8`; i BOM UTF-16/UTF-32 e il BOM UTF-8 con `windows-1252` bloccano l'acquisizione. In assenza di BOM non è sempre possibile distinguere le due codifiche dai soli byte: il parametro deve corrispondere al flusso effettivamente fornito.
+- Con `separatore_terminale_csv=true`, il separatore finale è obbligatorio per l'intestazione e ogni record non vuoto. Viene rimosso esattamente un carattere prima della suddivisione in campi, preservando anche un eventuale ultimo campo informativo vuoto. Con `false` non avviene alcuna rimozione.
+- Le virgolette doppie sono caratteri letterali, anche a inizio campo e se non bilanciate. Non sono qualificatori testuali e non sono eliminate o interpretate come escape. Le righe di sole virgolette, spazi e separatori non costituiscono record utili.
+- Viene letto un record per riga fisica (LF o CRLF). Non sono supportati valori contenenti il separatore, campi qualificati secondo RFC 4180 o record multilinea; una struttura con numero di campi non conforme viene rifiutata. Non si presuppone che un flusso con tali caratteristiche possa essere interpretato correttamente.
+
+Restano invariati i controlli di P0.03, compresi il rifiuto delle intestazioni non valide e dei flussi senza record, la verifica delle lunghezze e l'invalidazione dei dati parziali in caso di errore.
 
 #### Controllo opzionale della riduzione di cardinalità
 
@@ -390,8 +402,18 @@ La configurazione operativa è letta da `Configurazione.cs` mediante un file INI
 | Sezione | Parametri |
 |---|---|
 | `[LOG]` | `file` |
-| `[AGGIORNAMENTI]` | `percorso`, `prefisso`, `suffisso`, `estensione`, `separatore_csv`, `riduzione_massima_cardinalita_percentuale` (opzionale) |
+| `[AGGIORNAMENTI]` | `percorso`, `prefisso`, `suffisso`, `estensione`, `separatore_csv`, `codifica_csv`, `separatore_terminale_csv`, `riduzione_massima_cardinalita_percentuale` (opzionale) |
 | `[DATABASE]` | `server`, `nome`, `schema`, `utente`, `password` |
+
+Per adeguare il file INI al tracciato SEPi esaminato, aggiungere alla sezione esistente `[AGGIORNAMENTI]`, senza duplicarla:
+
+```ini
+[AGGIORNAMENTI]
+codifica_csv=windows-1252
+separatore_terminale_csv=true
+```
+
+Entrambi i parametri sono obbligatori: in caso di assenza o valore non valido, il controllo della configurazione non consente l'avvio della procedura di importazione. I soli valori ammessi sono `windows-1252` e `utf-8` per la codifica, `true` e `false` per il separatore terminale (senza distinzione tra maiuscole e minuscole). Usare `false` solo per un tracciato effettivamente privo di delimitatore terminale. Non modificare la codifica senza verificare le caratteristiche del flusso.
 
 Per abilitare il controllo della riduzione della cardinalità, aggiungere alla sezione esistente `[AGGIORNAMENTI]`, senza duplicarla, ad esempio:
 
@@ -508,13 +530,13 @@ Utilizzare dati sintetici o adeguatamente anonimizzati per sviluppo, collaudo e 
 | Schema SQL Server, tabelle e indici | Definiti negli script DDL |
 | Metadati SQL e documentazione del database | Disponibili |
 | Stored procedure applicative | Script predisposto, procedure da implementare |
-| Configurazione operativa | Lettura INI disponibile; controllo percentuale della cardinalità configurabile |
-| Acquisizione del CSV e validazione del tracciato | Controlli strutturali e protezione dai flussi senza record implementati (P0.03); tracciato dettagliato da formalizzare |
+| Configurazione operativa | Lettura INI disponibile; codifica e separatore terminale obbligatori (P0.03-bis); controllo percentuale della cardinalità configurabile |
+| Acquisizione del CSV e validazione del tracciato | Controlli strutturali e protezione dai flussi senza record implementati (P0.03); parser adeguato allo snapshot esaminato (P0.03-bis); tracciato da formalizzare con SEPi |
 | Elaborazione dei record | Da implementare |
 | Caricamento e gestione delle transazioni | Da implementare |
 | Registrazione degli aggiornamenti | Da implementare |
 | Logging applicativo e codici di uscita | Da implementare |
-| Test automatici | Test di regressione P0.03 predisposti in [Tests/P0.03](Tests/P0.03/) |
+| Test automatici | Test di regressione P0.03 e P0.03-bis predisposti in [Tests/P0.03](Tests/P0.03/) |
 | Collaudo funzionale | Da effettuare |
 
 ## 18. Documentazione tecnica

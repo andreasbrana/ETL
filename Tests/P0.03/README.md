@@ -1,4 +1,4 @@
-# Test di regressione P0.03
+# Test di regressione P0.03 e P0.03-bis
 
 Programma console di collaudo con sorgenti applicativi collegati, senza pacchetti NuGet aggiuntivi.
 Utilizza esclusivamente dati sintetici in memoria, non legge INI operativi e non apre connessioni SQL.
@@ -12,6 +12,19 @@ Tests\P0.03\bin\Release\VerificaP003.exe
 
 Il risultato è riportato per ciascun test. L'exit code del programma di test è 0 se tutti i test superano le verifiche, 1 in caso contrario. Non si tratta dell'exit code dell'applicazione ETL (intervento P0.04).
 
+## Casistiche del parser (P0.03-bis)
+
+Il programma comprende 67 test sintetici, inclusi quelli di regressione P0.03. Sono esercitati sia il percorso basato su `TextReader` sia la lettura da `Stream` con byte sintetici e le codifiche effettive:
+
+- Tracciato con e senza separatore terminale; preservazione dell'ultimo campo informativo, anche se vuoto.
+- Terminatore mancante o in eccesso nell'intestazione e nei record; rifiuto dei flussi privi di record utili.
+- Virgolette letterali, incluse virgolette iniziali non bilanciate; rifiuto dei separatori nei valori quando alterano il numero di campi.
+- Codifica Windows-1252 con caratteri accentati e apostrofo tipografico, UTF-8 con e senza BOM.
+- Rifiuto di codifiche non supportate, BOM incompatibili e sequenze di byte non valide in UTF-8.
+- Invalidazione di un'acquisizione precedente dopo errore di decodifica.
+
+I test verificano anche i valori effettivamente conservati nella tabella in memoria. Non comprendono il collaudo con INI operativo, il database o dati personali reali.
+
 ## Verifiche di integrazione ancora da eseguire
 
 In un database SQL Server di collaudo isolato, con dati esclusivamente sintetici:
@@ -20,6 +33,9 @@ In un database SQL Server di collaudo isolato, con dati esclusivamente sintetici
 |---|---|
 | CSV privo di dati con UTENTI già popolata | Nessuna cancellazione e nessuna registrazione del lotto |
 | Record non conforme dopo uno o più record validi | Nessuna modifica alle due tabelle |
+| Parametri INI di codifica o terminatore assenti/non validi | Nessuna importazione |
+| Terminatore obbligatorio mancante o byte non compatibili con la codifica dichiarata | Nessuna modifica alle due tabelle |
+| Snapshot sintetico Windows-1252 con terminatore, accenti e virgolette | Valori conservati correttamente e cardinalità coerente |
 | Soglia configurata e riduzione superiore al limite | Transazione annullata prima del DELETE |
 | Soglia configurata e riduzione uguale al limite | Caricamento ammesso, se gli altri controlli riescono |
 | Soglia omessa e CSV valido | Controllo percentuale disabilitato; gli altri controlli rimangono obbligatori |

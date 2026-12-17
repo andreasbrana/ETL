@@ -1,6 +1,7 @@
 ﻿using System;               // Namespace per le classi base del framework
 using System.IO;            // Namespace per la gestione dei file
 using System.Globalization; // Conversioni indipendenti dalla cultura
+using System.Text;           // Codifica del flusso CSV
 
 // Namespace delle classi del progetto
 namespace ETL.TariUtentiSepi.Classi
@@ -27,6 +28,12 @@ namespace ETL.TariUtentiSepi.Classi
 
         // Separatore colonne dei files CSV di aggiornamento
         private string _separatoreCsv;
+
+        // Codifica dichiarata dal produttore del flusso; nessun rilevamento automatico.
+        private Encoding _codificaCsv;
+
+        // Convenzione relativa all'unico separatore terminale di ogni riga CSV.
+        private bool _separatoreTerminaleCsv;
 
         // Percentuale massima di riduzione consentita (null: controllo disabilitato).
         private decimal? _riduzioneMassimaCardinalitaPercentuale;
@@ -102,6 +109,16 @@ namespace ETL.TariUtentiSepi.Classi
         {
             get => _separatoreCsv;
         }
+
+        /// <summary>
+        /// Codifica CSV dichiarata esplicitamente, con fallback di errore.
+        /// </summary>
+        public Encoding CodificaCsv => _codificaCsv;
+
+        /// <summary>
+        /// Indica se intestazione e record devono terminare con il separatore CSV.
+        /// </summary>
+        public bool SeparatoreTerminaleCsv => _separatoreTerminaleCsv;
 
         /// <summary>
         /// Riduzione massima percentuale della cardinalità rispetto all'ultimo snapshot.
@@ -245,6 +262,28 @@ namespace ETL.TariUtentiSepi.Classi
                 if (_separatoreCsv.Length != 1)
                 {
                     // Restituisce un esito negativo
+                    return false;
+                }
+                #endregion
+
+                #region Formato esplicito del CSV (P0.03-bis)
+                string codifica = OttieneParametro("AGGIORNAMENTI", "codifica_csv", out errore);
+                if (errore != null)
+                    return false;
+
+                if (!ProvaInterpretaCodificaCsv(codifica, out _codificaCsv))
+                {
+                    errore = "Parametro AGGIORNAMENTI-codifica_csv non valido (atteso windows-1252 o utf-8).";
+                    return false;
+                }
+
+                string terminale = OttieneParametro("AGGIORNAMENTI", "separatore_terminale_csv", out errore);
+                if (errore != null)
+                    return false;
+
+                if (!bool.TryParse(terminale, out _separatoreTerminaleCsv))
+                {
+                    errore = "Parametro AGGIORNAMENTI-separatore_terminale_csv non valido (atteso true o false).";
                     return false;
                 }
                 #endregion
@@ -566,6 +605,21 @@ namespace ETL.TariUtentiSepi.Classi
                 // Restituisce null in caso di eccezione
                 return null;
             }
+        }
+
+        // Ammette esclusivamente le codifiche esplicitamente supportate.
+        // UTF-8 genera un'eccezione in caso di sequenze di byte non valide.
+        internal static bool ProvaInterpretaCodificaCsv(string valore, out Encoding codifica)
+        {
+            codifica = null;
+
+            if (string.Equals(valore, "windows-1252", StringComparison.OrdinalIgnoreCase))
+                codifica = Encoding.GetEncoding(1252,
+                    EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+            else if (string.Equals(valore, "utf-8", StringComparison.OrdinalIgnoreCase))
+                codifica = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+            return codifica != null;
         }
 
         // Un parametro omesso o vuoto disabilita il confronto, non gli altri controlli sul CSV.
