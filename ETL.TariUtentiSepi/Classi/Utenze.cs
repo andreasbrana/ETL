@@ -110,7 +110,7 @@ namespace ETL.TariUtentiSepi.Classi
                             -- Odonimo presente e NON esistono civici
                             ELSE 1
                         END
-                    FROM tari.UTENZE_TARI U;";
+                    FROM [{_database.Configurazione.SchemaTari}].[UTENTI] U;";
 
                 // Definisce il comando SQL.
                 using (SqlCommand comando = new SqlCommand(sql, _database.Connessione, _transazione))
@@ -140,8 +140,8 @@ namespace ETL.TariUtentiSepi.Classi
             // Tenta di cancellare i dati esistenti nel database.
             try
             {
-                // Assegna il comando SQL per cancellare i dati esistenti nella tabella UTENZE del database.
-                string sql = $"DELETE FROM {_database.Configurazione.SchemaTari}.UTENZE_TARI";
+                // Assegna il comando SQL per cancellare i dati esistenti nella tabella UTENTI del database.
+                string sql = $"DELETE FROM [{_database.Configurazione.SchemaTari}].[UTENTI]";
 
                 // Definisce il comando SQL.
                 using (SqlCommand comando = new SqlCommand(sql, _database.Connessione, _transazione))
@@ -153,8 +153,8 @@ namespace ETL.TariUtentiSepi.Classi
                     comando.ExecuteNonQuery();
                 }
 
-                // Assegna il comando SQL per resettare l'identità della tabella UTENZE del database.
-                sql = $"DBCC CHECKIDENT ('{_database.Configurazione.SchemaTari}.UTENZE_TARI', RESEED, 0)";
+                // Assegna il comando SQL per resettare l'identità della tabella UTENTI del database.
+                sql = $"DBCC CHECKIDENT ('[{_database.Configurazione.SchemaTari}].[UTENTI]', RESEED, 0)";
 
                 // Definisce il comando SQL.
                 using (SqlCommand comando = new SqlCommand(sql, _database.Connessione, _transazione))
@@ -335,7 +335,7 @@ namespace ETL.TariUtentiSepi.Classi
             try
             {
                 // Assegna il comando SQL per inserire i dati di aggiornamento nella tabella di controllo.
-                string sql = $"INSERT INTO [{_database.Configurazione.SchemaTari}].UTENTIAGGIORNAMENTI (aggiornamento, cardinalita) VALUES (@aggiornamento, @cardinalita);";
+                string sql = $"INSERT INTO [{_database.Configurazione.SchemaTari}].[UTENTI_AGGIORNAMENTI] (aggiornamento, cardinalita) VALUES (@aggiornamento, @cardinalita);";
 
                 // Definisce il comando SQL.
                 using (SqlCommand comando = new SqlCommand(sql, _database.Connessione, _transazione))
