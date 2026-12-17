@@ -32,10 +32,13 @@ namespace ETL.TariUtentiSepi.Classi
         private readonly IDatabase _database;
 
         // Mappa tra nome colonna CSV e nome colonna database.
-        private Dictionary<string, string> _mappaColonne;
+        private Dictionary<string, (string NomeSql, int LunghezzaMassima)> _mappaColonne;
 
         // Tabella dati in cui caricare i dati letti dal file CSV.
         private DataTable _tabellaDati;
+
+        // Indica che l'intero CSV è stato letto e validato senza errori.
+        private bool _datiValidati;
 
         // Transazione SQL in uso.
         private SqlTransaction _transazione;
@@ -191,8 +194,8 @@ namespace ETL.TariUtentiSepi.Classi
                 _tabellaDati = new DataTable();
 
                 // Aggiunge alla tabella dati una colonna di tipo stringa per ciascuna colonna della sorgente CSV.
-                foreach (var colonnaCsv in _mappaColonne.Keys)
-                    _tabellaDati.Columns.Add(colonnaCsv, typeof(string));
+                foreach (var colonnaCsv in _mappaColonne)
+                    _tabellaDati.Columns.Add(colonnaCsv.Key, typeof(string)).MaxLength = colonnaCsv.Value.LunghezzaMassima;
             }
             // Gestisce le eccezioni.
             catch (Exception)
@@ -210,38 +213,38 @@ namespace ETL.TariUtentiSepi.Classi
         private void DefinisceMappaColonne()
         {
             // Definisce la mappa tra nome colonna CSV e nome colonna database.
-            _mappaColonne = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            _mappaColonne = new Dictionary<string, (string NomeSql, int LunghezzaMassima)>(StringComparer.OrdinalIgnoreCase)
             {
-                { "Codice soggetto", "codice_soggetto" },
-                { "Cognome/Denominazione", "cognome_denominazione" },
-                { "Nome", "nome" },
-                { "Codice Fiscale", "codice_fiscale" },
-                { "Partita IVA", "partita_iva" },
-                { "Indirizzo residenza", "indirizzo_residenza" },
-                { "Comune residenza", "comune_residenza" },
-                { "CAP residenza", "cap_residenza" },
-                { "Provincia residenza", "provincia_residenza" },
-                { "U.I.", "ui" },
-                { "Specie", "specie" },
-                { "Denominazione via", "denominazione_via" },
-                { "Civico", "civico" },
-                { "Bis", "bis" },
-                { "CAP U.I.", "cap_ui" },
-                { "Domestica/Non domestica", "domestica_non_domestica" },
-                { "Data inizio occupazione", "data_inizio_occupazione" },
-                { "Data fine occupazione", "data_fine_occupazione" },
-                { "Codice tessera", "codice_tessera" },
-                { "Tessera piattaforma", "tessera_piattaforma" },
-                { "Codice via", "codice_via" },
-                { "Categoria", "categoria" },
-                { "SubCategoria", "sub_categoria" },
-                { "Descrizione categoria", "descrizione_categoria" },
-                { "Foglio", "foglio" },
-                { "Numero", "numero" },
-                { "Subalterno", "subalterno" },
-                { "NCF", "ncf" },
-                { "Fonte aggiornamento NCF", "fonte_aggiornamento_ncf" },
-                { "Superficie", "superficie" }
+                { "Codice soggetto", ("codice_soggetto", 8) },
+                { "Cognome/Denominazione", ("cognome_denominazione", 128) },
+                { "Nome", ("nome", 64) },
+                { "Codice Fiscale", ("codice_fiscale", 32) },
+                { "Partita IVA", ("partita_iva", 16) },
+                { "Indirizzo residenza", ("indirizzo_residenza", 128) },
+                { "Comune residenza", ("comune_residenza", 64) },
+                { "CAP residenza", ("cap_residenza", 16) },
+                { "Provincia residenza", ("provincia_residenza", 4) },
+                { "U.I.", ("ui", 16) },
+                { "Specie", ("specie", 16) },
+                { "Denominazione via", ("denominazione_via", 64) },
+                { "Civico", ("civico", 8) },
+                { "Bis", ("bis", 16) },
+                { "CAP U.I.", ("cap_ui", 16) },
+                { "Domestica/Non domestica", ("domestica_non_domestica", 4) },
+                { "Data inizio occupazione", ("data_inizio_occupazione", 16) },
+                { "Data fine occupazione", ("data_fine_occupazione", 10) },
+                { "Codice tessera", ("codice_tessera", 32) },
+                { "Tessera piattaforma", ("tessera_piattaforma", 32) },
+                { "Codice via", ("codice_via", 8) },
+                { "Categoria", ("categoria", 8) },
+                { "SubCategoria", ("sub_categoria", 8) },
+                { "Descrizione categoria", ("descrizione_categoria", 64) },
+                { "Foglio", ("foglio", 8) },
+                { "Numero", ("numero", 8) },
+                { "Subalterno", ("subalterno", 8) },
+                { "NCF", ("ncf", 4) },
+                { "Fonte aggiornamento NCF", ("fonte_aggiornamento_ncf", 32) },
+                { "Superficie", ("superficie", 16) }
             };
         }
         #endregion
@@ -255,13 +258,8 @@ namespace ETL.TariUtentiSepi.Classi
             // Tenta di inserire i dati utilizzando la copia massiva.
             try
             {
-                // Verifica che ci siano dati da inserire
-                if (_tabellaDati == null || _tabellaDati.Rows.Count == 0)
-                {
-                    //Console.WriteLine("Nessun dato da inserire.");
-                    _cardinalita = 0;
-                    return;
-                }
+                // La copia massiva non può essere trattata come riuscita in assenza di dati validati.
+                VerificaDatiValidati();
 
                 // Nome della tabella di destinazione nel database
                 string destinationTable = $"[{_database.Configurazione.SchemaTari}].[UTENTI]";
@@ -291,7 +289,7 @@ namespace ETL.TariUtentiSepi.Classi
 
                     // Mapping: colonne del DataTable (nomi CSV) -> colonne del DB
                     foreach (var kvp in _mappaColonne)
-                        bulkCopy.ColumnMappings.Add(kvp.Key, kvp.Value);
+                        bulkCopy.ColumnMappings.Add(kvp.Key, kvp.Value.NomeSql);
 
                     // Opzioni per ottimizzare le prestazioni
                     bulkCopy.BatchSize = batchSize;     // Commit interno per batch
@@ -414,31 +412,53 @@ namespace ETL.TariUtentiSepi.Classi
 
         #region OttieneDati
         /// <summary>
-        /// Carica i dati da un file CSV nella tabella dati.
+        /// Carica e valida integralmente il file CSV prima di renderlo disponibile al caricamento SQL.
         /// </summary>
-        /// <exception cref="InvalidOperationException">Sollevata se il file è vuoto o se mancano colonne attese.</exception>
         public void OttieneDati()
         {
-            string fileAggiornamento = Path.GetFullPath(@$"{_database.Configurazione.PercorsoFilesAggiornamento}\{_database.Configurazione.PrefissoFilesAggiornamento}{this._aggiornamento}{_database.Configurazione.SuffissoFilesAggiornamento}{_database.Configurazione.EstensioneFilesAggiornamento}");
+            // Invalida anche un'eventuale acquisizione precedente se l'apertura del file fallisce.
+            AzzeraAcquisizione();
 
-            string riga;
+            string fileAggiornamento = Path.GetFullPath(@$"{_database.Configurazione.PercorsoFilesAggiornamento}\{_database.Configurazione.PrefissoFilesAggiornamento}{_aggiornamento}{_database.Configurazione.SuffissoFilesAggiornamento}{_database.Configurazione.EstensioneFilesAggiornamento}");
+            char separatoreCsv = _database.Configurazione.SeparatoreCsv[0];
 
-            char separatore_csv = _database.Configurazione.SeparatoreCsv[0];
-
-            using (var lettoreStream = new StreamReader(fileAggiornamento))
+            try
             {
-                string rigaIntestazione = lettoreStream.ReadLine() ?? throw new InvalidOperationException("file CSV vuoto");
+                using (var lettore = new StreamReader(fileAggiornamento))
+                    OttieneDati(lettore, separatoreCsv);
+            }
+            catch
+            {
+                AzzeraAcquisizione();
+                throw;
+            }
+        }
 
-                string[] intestazione = rigaIntestazione.Split(separatore_csv);
+        // Il TextReader consente di esercitare la stessa validazione con dati sintetici, senza accedere a SQL Server.
+        internal void OttieneDati(TextReader lettore, char separatoreCsv)
+        {
+            AzzeraAcquisizione();
 
+            try
+            {
+                string rigaIntestazione = lettore.ReadLine();
+                if (string.IsNullOrWhiteSpace(rigaIntestazione))
+                    throw new InvalidOperationException("file CSV vuoto o privo di intestazione");
+
+                // Mantiene il formato delimitato e la codifica utilizzati dal progetto.
+                string[] intestazione = rigaIntestazione.Split(separatoreCsv);
                 var indicePerNome = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
                 for (int i = 0; i < intestazione.Length; i++)
                 {
                     string nomeColonna = intestazione[i].Trim();
+                    if (nomeColonna.Length == 0)
+                        throw new InvalidOperationException($"intestazione CSV: colonna senza nome in posizione {i + 1}");
 
-                    if (nomeColonna.Length > 0 && !indicePerNome.ContainsKey(nomeColonna))
-                        indicePerNome.Add(nomeColonna, i);
+                    if (indicePerNome.ContainsKey(nomeColonna))
+                        throw new InvalidOperationException($"intestazione CSV: colonna duplicata in posizione {i + 1}");
+
+                    indicePerNome.Add(nomeColonna, i);
                 }
 
                 foreach (DataColumn colonna in _tabellaDati.Columns)
@@ -448,28 +468,139 @@ namespace ETL.TariUtentiSepi.Classi
                             $"nel file CSV manca la colonna attesa '{colonna.ColumnName}'");
                 }
 
-                while ((riga = lettoreStream.ReadLine()) != null)
+                string riga;
+                long numeroRiga = 1;
+                while ((riga = lettore.ReadLine()) != null)
                 {
+                    numeroRiga++;
                     if (string.IsNullOrWhiteSpace(riga))
                         continue;
 
-                    string[] campi = riga.Split(separatore_csv);
+                    string[] campi = riga.Split(separatoreCsv);
+
+                    // Il formato con campi qualificati non è definito: non interpretarli
+                    // come testo utile (ad esempio le virgolette che racchiudono un valore vuoto).
+                    if (campi.Any(campo => campo.TrimStart().StartsWith("\"", StringComparison.Ordinal)))
+                        throw new InvalidOperationException(
+                            $"riga CSV {numeroRiga}: campi qualificati da virgolette non supportati dal tracciato corrente");
+
+                    if (campi.Length != intestazione.Length)
+                        throw new InvalidOperationException(
+                            $"riga CSV {numeroRiga}: attesi {intestazione.Length} campi, trovati {campi.Length}");
 
                     DataRow rigaTabella = _tabellaDati.NewRow();
+                    bool contieneDatiUtili = false;
 
                     foreach (DataColumn colonna in _tabellaDati.Columns)
                     {
-                        int indice = indicePerNome[colonna.ColumnName];
-                        string valoreGrezzo = (indice < campi.Length) ? campi[indice] : null;
+                        string valoreNormalizzato = NormalizzaColonna(
+                            colonna.ColumnName, campi[indicePerNome[colonna.ColumnName]]);
 
-                        string valoreNormalizzato = NormalizzaColonna(colonna.ColumnName, valoreGrezzo);
+                        // nvarchar(n) misura unità UTF-16, non caratteri visualizzati.
+                        if (valoreNormalizzato != null && valoreNormalizzato.Length > colonna.MaxLength)
+                            throw new InvalidOperationException(
+                                $"riga CSV {numeroRiga}: la colonna '{colonna.ColumnName}' supera la lunghezza massima {colonna.MaxLength}");
+
+                        if (!string.IsNullOrWhiteSpace(valoreNormalizzato))
+                            contieneDatiUtili = true;
 
                         rigaTabella[colonna.ColumnName] = (object)valoreNormalizzato ?? DBNull.Value;
                     }
 
+                    // Una riga di soli separatori o di valori vuoti non è un record utile.
+                    // Anche in presenza di altri record, l'anomalia blocca l'intero snapshot.
+                    if (!contieneDatiUtili)
+                        throw new InvalidOperationException($"riga CSV {numeroRiga}: nessun dato utile nelle colonne attese");
+
                     _tabellaDati.Rows.Add(rigaTabella);
                 }
+
+                VerificaPresenzaRecord();
+                _datiValidati = true;
             }
+            catch
+            {
+                // Impedisce il riutilizzo di dati parziali o di una precedente acquisizione.
+                AzzeraAcquisizione();
+                throw;
+            }
+        }
+
+        private void AzzeraAcquisizione()
+        {
+            _datiValidati = false;
+            _cardinalita = 0;
+            _tabellaDati.Clear();
+        }
+
+        private void VerificaPresenzaRecord()
+        {
+            if (_tabellaDati == null || _tabellaDati.Rows.Count == 0)
+                throw new InvalidOperationException("il flusso CSV non contiene record acquisibili. Aggiornamento annullato");
+        }
+
+        private void VerificaDatiValidati()
+        {
+            VerificaPresenzaRecord();
+
+            if (!_datiValidati)
+                throw new InvalidOperationException("il flusso CSV non è stato validato integralmente. Aggiornamento annullato");
+        }
+        #endregion
+
+        #region VerificaCardinalita
+        /// <summary>
+        /// Quando configurato, confronta lo snapshot con la cardinalità dell'ultimo
+        /// lotto acquisito, prima di qualsiasi modifica alla tabella UTENTI.
+        /// </summary>
+        private void VerificaCardinalita()
+        {
+            decimal? soglia = _database.Configurazione.RiduzioneMassimaCardinalitaPercentuale;
+            if (!soglia.HasValue)
+                return;
+
+            // Delimita lo schema configurato anche se contiene parentesi quadre.
+            string schema = "[" + _database.Configurazione.SchemaTari.Replace("]", "]]") + "]";
+            string sql = $@"SELECT TOP (1) cardinalita
+                            FROM {schema}.[UTENTI_AGGIORNAMENTI]
+                            ORDER BY data_ora DESC, aggiornamento DESC;";
+
+            object precedente;
+            using (SqlCommand comando = new SqlCommand(sql, _database.Connessione, _transazione))
+                precedente = comando.ExecuteScalar();
+
+            if (precedente == null)
+            {
+                // Un primo caricamento è ammesso solo in assenza di dati già pubblicati.
+                string sqlPrimaAcquisizione = $@"SELECT CASE WHEN EXISTS
+                    (SELECT 1 FROM {schema}.[UTENTI]) THEN 1 ELSE 0 END;";
+                using (SqlCommand comando = new SqlCommand(sqlPrimaAcquisizione, _database.Connessione, _transazione))
+                {
+                    if (Convert.ToInt32(comando.ExecuteScalar()) != 0)
+                        throw new InvalidOperationException(
+                            "cardinalità di riferimento assente con dati già presenti in UTENTI. Aggiornamento annullato");
+                }
+
+                return;
+            }
+
+            // Non si usa una cardinalità storica nulla o zero come riferimento valido.
+            if (!(precedente is int cardinalitaPrecedente) || cardinalitaPrecedente <= 0)
+                throw new InvalidOperationException(
+                    "cardinalità dell'ultimo aggiornamento non valida. Aggiornamento annullato");
+
+            VerificaRiduzioneCardinalita(_tabellaDati.Rows.Count, cardinalitaPrecedente, soglia.Value);
+        }
+
+        internal static void VerificaRiduzioneCardinalita(int attuale, int precedente, decimal soglia)
+        {
+            if (attuale <= 0 || precedente <= 0 || soglia < 0m || soglia > 100m)
+                throw new InvalidOperationException("parametri non validi per il controllo della cardinalità");
+
+            // Il confronto tramite prodotti evita arrotondamenti e divisioni per zero.
+            if (attuale < precedente && (precedente - attuale) * 100m > precedente * soglia)
+                throw new InvalidOperationException(
+                    $"riduzione di cardinalità oltre la soglia configurata: precedente={precedente}, attuale={attuale}, soglia={soglia}%");
         }
         #endregion
 
@@ -479,6 +610,9 @@ namespace ETL.TariUtentiSepi.Classi
         /// </summary>
         public void SovrascriveDati()
         {
+            // Nessuna transazione SQL può iniziare senza un CSV integralmente validato.
+            VerificaDatiValidati();
+
             // Definisce una transazione SQL per garantire che tutte le operazioni di sovrascrittura dei dati vengano eseguite in modo atomico.
             using (SqlTransaction transazione = _database.Connessione.BeginTransaction())
             {
@@ -488,6 +622,9 @@ namespace ETL.TariUtentiSepi.Classi
                 // Tenta di sovrascrivere i dati nel database.
                 try
                 {
+                    // Verifica lo snapshot rispetto all'ultimo lotto prima delle operazioni distruttive.
+                    VerificaCardinalita();
+
                     // Cancella i dati esistenti.
                     CancellaDati();
 

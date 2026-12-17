@@ -42,6 +42,11 @@
         string SeparatoreCsv { get; }
 
         /// <summary>
+        /// Riduzione massima percentuale della cardinalità; null disabilita il confronto.
+        /// </summary>
+        decimal? RiduzioneMassimaCardinalitaPercentuale { get; }
+
+        /// <summary>
         /// Schema TARI.
         /// </summary>
         string SchemaTari { get; }

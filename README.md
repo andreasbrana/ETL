@@ -171,6 +171,30 @@ Se il flusso non soddisfa i requisiti di acquisizione, interrompere l'elaborazio
 
 Evitare il troncamento implicito dei valori e l'alterazione dei codici identificativi, inclusa la perdita degli zeri iniziali.
 
+#### Protezioni obbligatorie del CSV (P0.03)
+
+Il flusso SEPi è uno snapshot completo. Prima di aprire la transazione di caricamento, l'applicazione deve completare la lettura del CSV e superare tutte le verifiche seguenti:
+
+- Presenza di un'intestazione non vuota con tutte le 30 colonne attese; rifiuto delle intestazioni vuote o duplicate (confronto senza distinzione tra maiuscole e minuscole).
+- Corrispondenza del numero di campi di ogni record con il numero delle colonne dell'intestazione. Le colonne aggiuntive sono ammesse ma non importate.
+- Rifiuto dei record privi di dati utili nelle colonne effettivamente importate, anche quando il file contiene altri record validi. Le righe fisicamente vuote o costituite esclusivamente da spazi vengono ignorate.
+- Verifica delle lunghezze dei valori normalizzati rispetto alle colonne `nvarchar(n)` del DDL (unità UTF-16); i valori non vengono troncati e il messaggio di errore non riporta i dati personali.
+- Presenza di almeno un record acquisibile. In caso di errore, l'insieme dei dati parzialmente letti viene scartato e non è consentito chiamare la procedura di sovrascrittura.
+
+La verifica si ripete prima della transazione e prima della copia massiva. Il parser conserva il formato corrente: una riga fisica per record e separatore configurato. In assenza della specifica sul qualificatore testuale, i record con campi che iniziano con virgolette doppie (anche dopo spazi iniziali) vengono rifiutati preventivamente, anziché interpretare erroneamente le virgolette come dati utili. La gestione di campi qualificati, delimitatori nei valori e record multilinea richiede la definizione del tracciato di interscambio con SEPi. Non si introduce un nuovo dialetto CSV implicitamente.
+
+#### Controllo opzionale della riduzione di cardinalità
+
+Se presente il parametro INI `riduzione_massima_cardinalita_percentuale` (vedi sezione 12), prima della cancellazione la transazione legge l'ultima cardinalità registrata in `UTENTI_AGGIORNAMENTI`, ordinando per `data_ora DESC, aggiornamento DESC`, e blocca lo snapshot quando la riduzione supera la soglia.
+
+- Una riduzione identica alla soglia e un aumento di cardinalità sono ammessi.
+- Il primo caricamento, senza storico, è ammesso solo se `UTENTI` è vuota; in assenza di una base storica valida con dati già presenti si interrompe l'aggiornamento.
+- Una cardinalità storica nulla, zero o non positiva interrompe il caricamento quando il controllo è attivo.
+- In caso di errore nella verifica SQL, la transazione viene annullata senza cancellare i dati.
+- Se il parametro è assente o vuoto, il confronto percentuale è disabilitato; tutti i controlli strutturali del CSV e la protezione dai flussi senza record restano attivi.
+
+Il controllo della cardinalità riduce il rischio di snapshot incompleti, ma non certifica da solo l'integrità informativa del flusso. Il controllo della concorrenza e la riconciliazione post-caricamento fanno parte degli ulteriori interventi P0.05.
+
 ### 6.3 Load – Caricamento
 
 1. Aprire la connessione e verificare le strutture dati di destinazione.
@@ -179,9 +203,9 @@ Evitare il troncamento implicito dei valori e l'alterazione dei codici identific
 4. Registrare il lotto di aggiornamento.
 5. Confermare la transazione e rilasciare le risorse.
 
-La pubblicazione dei dati e la registrazione del lotto dovranno avvenire nella stessa transazione. La scelta tra caricamento completo e incrementale resta da definire.
+La pubblicazione dei dati e la registrazione del lotto avvengono nella stessa transazione. Il flusso SEPi è uno snapshot completo; le ulteriori garanzie transazionali e operative sono oggetto degli interventi successivi.
 
-### 6.4 Diagramma di flusso
+### 6.4 Diagramma di flusso obiettivo
 
 ```mermaid
 flowchart TD
@@ -195,7 +219,9 @@ flowchart TD
     G --> H{Flusso valido?}
     H -- No --> X
     H -- Sì --> I[Apertura transazione]
-    I --> L[Caricamento dati]
+    I --> J{Controllo cardinalità preliminare superato?}
+    J -- No --> R
+    J -- Sì --> L[Caricamento dati]
     L --> M{Caricamento corretto?}
     M -- No --> R[Rollback]
     M -- Sì --> N[Verifica cardinalità]
@@ -359,17 +385,22 @@ La compilazione Release genera i file in `ETL.TariUtentiSepi\bin\Release\`. Dist
 
 In fase di compilazione il file XML `app.config` viene copiato nella cartella di destinazione con il nome `ETL.TariUtentiSepi.exe.config`.
 
-La configurazione operativa è ancora da implementare. Sono previsti i seguenti parametri.
+La configurazione operativa è letta da `Configurazione.cs` mediante un file INI denominato `ETL.TariUtentiSepi.ini`, collocato nella stessa cartella dell'eseguibile.
 
-| Ambito | Parametri previsti |
+| Sezione | Parametri |
 |---|---|
-| Database | Connessione al database di destinazione |
-| Acquisizione | Percorso dei file di interscambio |
-| Tracciato | Codifica, separatori e delimitatori |
-| Elaborazione | Parametri di validazione e caricamento |
-| Archiviazione | Percorso dei file elaborati |
-| Diagnostica | Percorso e livello di dettaglio dei log |
-| Timeout | Tempi massimi di connessione ed elaborazione |
+| `[LOG]` | `file` |
+| `[AGGIORNAMENTI]` | `percorso`, `prefisso`, `suffisso`, `estensione`, `separatore_csv`, `riduzione_massima_cardinalita_percentuale` (opzionale) |
+| `[DATABASE]` | `server`, `nome`, `schema`, `utente`, `password` |
+
+Per abilitare il controllo della riduzione della cardinalità, aggiungere alla sezione esistente `[AGGIORNAMENTI]`, senza duplicarla, ad esempio:
+
+```ini
+[AGGIORNAMENTI]
+riduzione_massima_cardinalita_percentuale=10
+```
+
+Il valore 10 è esclusivamente esemplificativo: non è un valore predefinito. Il parametro accetta un numero decimale nell'intervallo inclusivo da 0 a 100, con punto come separatore decimale (es. `12.5`). Un valore malformato o fuori intervallo blocca l'avvio; omettendo il parametro o lasciandolo vuoto si disabilita il confronto percentuale. La verifica della presenza di almeno un record rimane sempre obbligatoria.
 
 > [!IMPORTANT]
 > Gestire separatamente le configurazioni di sviluppo, collaudo e produzione. Escludere dal repository le credenziali e le informazioni riservate.
@@ -381,10 +412,10 @@ La configurazione operativa è ancora da implementare. Sono previsti i seguenti 
 Dalla cartella di compilazione, avviare l'applicazione console in PowerShell.
 
 ```powershell
-.\ETL.TariUtentiSepi.exe
+.\ETL.TariUtentiSepi.exe -a
 ```
 
-Attualmente il metodo `Main` è vuoto. L'uscita senza errori conferma solo l'avvio dell'eseguibile.
+Il metodo `Main` avvia la procedura e ne registra le anomalie. La propagazione sistematica degli esiti al codice di uscita del processo è oggetto dell'intervento P0.04; un exit code 0 non costituisce ancora una prova del corretto caricamento.
 
 ### 13.2 Esecuzione pianificata
 
@@ -477,13 +508,13 @@ Utilizzare dati sintetici o adeguatamente anonimizzati per sviluppo, collaudo e 
 | Schema SQL Server, tabelle e indici | Definiti negli script DDL |
 | Metadati SQL e documentazione del database | Disponibili |
 | Stored procedure applicative | Script predisposto, procedure da implementare |
-| Configurazione operativa | Da implementare |
-| Acquisizione del CSV e validazione del tracciato | Da implementare |
+| Configurazione operativa | Lettura INI disponibile; controllo percentuale della cardinalità configurabile |
+| Acquisizione del CSV e validazione del tracciato | Controlli strutturali e protezione dai flussi senza record implementati (P0.03); tracciato dettagliato da formalizzare |
 | Elaborazione dei record | Da implementare |
 | Caricamento e gestione delle transazioni | Da implementare |
 | Registrazione degli aggiornamenti | Da implementare |
 | Logging applicativo e codici di uscita | Da implementare |
-| Test automatici | Da implementare |
+| Test automatici | Test di regressione P0.03 predisposti in [Tests/P0.03](Tests/P0.03/) |
 | Collaudo funzionale | Da effettuare |
 
 ## 18. Documentazione tecnica

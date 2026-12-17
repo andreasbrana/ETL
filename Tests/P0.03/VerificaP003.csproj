@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{7A91DF48-48F4-4B94-9438-ACDD79177E31}</ProjectGuid>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>ETL.TariUtentiSepi.Tests</RootNamespace>
+    <AssemblyName>VerificaP003</AssemblyName>
+    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <LangVersion>13.0</LangVersion>
+    <OutputPath>bin\$(Configuration)\</OutputPath>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Data" />
+    <Reference Include="System.Xml" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="..\..\ETL.TariUtentiSepi\Classi\Configurazione.cs" Link="Sorgenti\Configurazione.cs" />
+    <Compile Include="..\..\ETL.TariUtentiSepi\Classi\Utenze.cs" Link="Sorgenti\Utenze.cs" />
+    <Compile Include="..\..\ETL.TariUtentiSepi\Interfacce\IConfigurazione.cs" Link="Sorgenti\IConfigurazione.cs" />
+    <Compile Include="..\..\ETL.TariUtentiSepi\Interfacce\IDatabase.cs" Link="Sorgenti\IDatabase.cs" />
+    <Compile Include="..\..\ETL.TariUtentiSepi\Interfacce\IUtenze.cs" Link="Sorgenti\IUtenze.cs" />
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>

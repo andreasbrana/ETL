@@ -1,5 +1,6 @@
 ﻿using System;               // Namespace per le classi base del framework
 using System.IO;            // Namespace per la gestione dei file
+using System.Globalization; // Conversioni indipendenti dalla cultura
 
 // Namespace delle classi del progetto
 namespace ETL.TariUtentiSepi.Classi
@@ -26,6 +27,9 @@ namespace ETL.TariUtentiSepi.Classi
 
         // Separatore colonne dei files CSV di aggiornamento
         private string _separatoreCsv;
+
+        // Percentuale massima di riduzione consentita (null: controllo disabilitato).
+        private decimal? _riduzioneMassimaCardinalitaPercentuale;
 
         // Hash della struttura delle tabelle Tari
         // private string _hashTari;
@@ -98,6 +102,12 @@ namespace ETL.TariUtentiSepi.Classi
         {
             get => _separatoreCsv;
         }
+
+        /// <summary>
+        /// Riduzione massima percentuale della cardinalità rispetto all'ultimo snapshot.
+        /// Null disabilita esclusivamente il controllo percentuale.
+        /// </summary>
+        public decimal? RiduzioneMassimaCardinalitaPercentuale => _riduzioneMassimaCardinalitaPercentuale;
 
         // Proprietà schema Tari
         public string SchemaTari
@@ -235,6 +245,21 @@ namespace ETL.TariUtentiSepi.Classi
                 if (_separatoreCsv.Length != 1)
                 {
                     // Restituisce un esito negativo
+                    return false;
+                }
+                #endregion
+
+                #region Riduzione massima della cardinalità
+                string soglia = OttieneParametro("AGGIORNAMENTI",
+                    "riduzione_massima_cardinalita_percentuale", out errore, obbligatorio: false);
+
+                // Un errore di lettura non deve essere scambiato per un parametro assente.
+                if (errore != null)
+                    return false;
+
+                if (!ProvaInterpretaSogliaCardinalita(soglia, out _riduzioneMassimaCardinalitaPercentuale))
+                {
+                    errore = "Parametro AGGIORNAMENTI-riduzione_massima_cardinalita_percentuale non valido (atteso un numero tra 0 e 100, con punto decimale).";
                     return false;
                 }
                 #endregion
@@ -442,7 +467,7 @@ namespace ETL.TariUtentiSepi.Classi
         /// <param name="parametro">Parametro il cui valore deve essere restituito</param>
         /// <param name="errore">Messaggio di errore</param>
         /// <returns>Una stringa nulla se il parametro non esiste, una stringa vuota se il parametro esiste ma è vuoto</returns>
-        private string OttieneParametro(string sezione, string parametro, out string errore)
+        private string OttieneParametro(string sezione, string parametro, out string errore, bool obbligatorio = true)
         {
             // Dichiara le variabili locali
             string[] arrRfc; // righe del file configurazione
@@ -512,7 +537,7 @@ namespace ETL.TariUtentiSepi.Classi
                                 strVlc = strRgc.Substring(intPcu + 1).Trim();
 
                                 // Se il valore corrente è null o vuoto
-                                if (string.IsNullOrEmpty(strVlc))
+                                if (obbligatorio && string.IsNullOrEmpty(strVlc))
                                 {
                                     // Imposta il messaggio di errore
                                     errore = $"Parametro di configurazione \"{sezione}-{parametro}\" non impostato.";
@@ -526,7 +551,8 @@ namespace ETL.TariUtentiSepi.Classi
                 }
 
                 // Se il parametro non è stato trovato, imposta il messaggio di errore
-                errore = $"Parametro di configurazione \"{sezione}-{parametro}\" non impostato";
+                if (obbligatorio)
+                    errore = $"Parametro di configurazione \"{sezione}-{parametro}\" non impostato";
 
                 // Restituisce null
                 return null;
@@ -540,6 +566,21 @@ namespace ETL.TariUtentiSepi.Classi
                 // Restituisce null in caso di eccezione
                 return null;
             }
+        }
+
+        // Un parametro omesso o vuoto disabilita il confronto, non gli altri controlli sul CSV.
+        internal static bool ProvaInterpretaSogliaCardinalita(string valore, out decimal? soglia)
+        {
+            soglia = null;
+            if (string.IsNullOrWhiteSpace(valore))
+                return true;
+
+            if (!decimal.TryParse(valore, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal percentuale)
+                || percentuale < 0m || percentuale > 100m)
+                return false;
+
+            soglia = percentuale;
+            return true;
         }
 
         /// <summary>
