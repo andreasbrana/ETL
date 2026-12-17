@@ -4,6 +4,7 @@
   </Folder>
   <Folder Name="/Database/DDL/">
     <File Path="Database/DDL/CreazioneSchema.sql" />
+    <File Path="Database/DDL/CreazioneStoredProcedure.sql" />
     <File Path="Database/DDL/CreazioneTabelle.sql" />
   </Folder>
   <Folder Name="/Solution Items/">
