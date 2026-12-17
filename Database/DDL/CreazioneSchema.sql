@@ -31,7 +31,7 @@ BEGIN TRY
 
     -- Verifica che non siano già presenti schemi preesistenti dell'architettura (nota: il controllo verifica gli schemi elencati nella clausola IN)
     -- In caso affermativo, blocca l'installazione iniziale con codice errore 51002
-    IF EXISTS (SELECT 1 FROM sys.schemas WHERE name IN (N'claster_raw',N'claster_core',N'claster_serving'))
+    IF EXISTS (SELECT 1 FROM sys.schemas WHERE name IN (N'tari_utenti_sepi'))
       THROW 51002, N'Schema tari_utenti_sepi già presente: installazione iniziale non consentita. Usare verifica o migrazione.', 1;
 
     -- Crea lo schema 'tari_utenti_sepi' assegnandone la proprietà (AUTHORIZATION) all'utenza di sistema 'dbo'.
