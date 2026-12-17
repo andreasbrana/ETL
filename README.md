@@ -7,7 +7,7 @@
 [![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)
 ![Status](https://img.shields.io/badge/Status-Development-orange)
 
-ETL process to acquire, process, and update TARI (waste tax) user records from SEPi’s (Pisa's revenue company) management system into the Municipality of Pisa’s Environmental Information System.
+ETL process to acquire, process, and update TARI (waste tax) user records from SEPi’s (Pisa's revenue company) management system into the Municipality of Pisa’s Environmental Information System (SIA).
 
 <!-- Procedura ETL (*Extract, Transform, Load*) per acquisire, elaborare e aggiornare nel Sistema Informativo Ambientale del Comune di Pisa l'anagrafe degli utenti della Tassa sui Rifiuti (TARI) proveniente dal gestionale di SEPi S.p.A. (Società Entrate Pisa). -->
 
@@ -37,21 +37,21 @@ ETL process to acquire, process, and update TARI (waste tax) user records from S
 19. [Autore e titolarità](#19-autore-e-titolarità)
 20. [Licenza](#20-licenza)
 
-## 1. Introduzione
+## 1. Introduction
 
-Il Sistema Informativo Ambientale (SIA) del Comune di Pisa necessita di una base informativa aggiornata e strutturata sulle utenze TARI per gestire, monitorare e pianificare i servizi di igiene urbana.
+The SIA requires an up-to-date, structured dataset on TARI accounts to manage, monitor, and plan municipal sanitation services.
 
-**ETL.TariUtentiSepi** collega il sistema informativo tributario alle applicazioni comunali dedicate alla gestione ambientale e al ciclo integrato dei rifiuti. SEPi mantiene la gestione delle informazioni tributarie nel sistema sorgente. Il SIA ne acquisisce una copia per le finalità istituzionali di propria competenza.
+**ETL.TariUtentiSepi** connects the tax information system to municipal applications dedicated to environmental management and integrated waste management. SEPi retains responsibility for managing tax information in the source system. The SIA acquires a copy of this information for institutional purposes within its remit.
 
-## 2. Finalità e obiettivi
+## 2. Purpose and Objectives
 
-- Automatizzare l'acquisizione periodica dell'anagrafe degli utenti TARI e ridurre le operazioni manuali.
-- Rendere uniformi e ripetibili le importazioni.
-- Preservare la rappresentazione delle informazioni provenienti dal sistema sorgente.
-- Garantire l'integrità e la coerenza dei dati durante gli aggiornamenti.
-- Tracciare i flussi acquisiti e rendere disponibili dati aggiornati alle applicazioni del SIA.
-- Favorire l'interoperabilità con le altre banche dati dell'Ente.
-- Supportare le attività di analisi, controllo e pianificazione dei servizi ambientali.
+- Automate the periodic acquisition of TARI user records and reduce manual operations.
+- Ensure consistent and repeatable imports.
+- Preserve the original representation of information from the source system.
+- Ensure data integrity and consistency during updates.
+- Track incoming data flows and make up-to-date data available to SIA applications.
+- Promote interoperability with the Municipality’s other databases.
+- Support the analysis, monitoring, and planning of environmental services.
 
 ## 3. Contesto applicativo
 
