@@ -239,7 +239,7 @@ namespace ETL.TariUtentiSepi.Classi
                 }
 
                 // Verifica tabelle TARI.
-                bool risultatoTari = EsistonoDueTabelle(Configurazione.SchemaTari, "UTENZE_TARI", "UTENZE_TARI_AGGIORNAMENTI");
+                bool risultatoTari = EsistonoDueTabelle(Configurazione.SchemaTari, "UTENTI", "UTENTI_AGGIORNAMENTI");
 
                 // Se PAP non è richiesto, la verifica PAP è considerata soddisfatta.
                 bool risultatoPap = true;

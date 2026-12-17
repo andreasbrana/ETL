@@ -317,7 +317,7 @@ namespace ETL.TariUtentiSepi.Classi
                 _effettuati.Clear();
 
                 // Crea la query per acquisire gli odonimi
-                string query = $"SELECT aggiornamento FROM [{Configurazione.SchemaTari}].UTENZE_TARI_AGGIORNAMENTI";
+                string query = $"SELECT aggiornamento FROM [{Configurazione.SchemaTari}].UTENTI_AGGIORNAMENTI";
 
                 // Crea il comando per acquisire la lista gli aggiornamenti effettuati.
                 using (SqlCommand comando = new(query, Database.Connessione))

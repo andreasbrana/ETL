@@ -42,6 +42,7 @@ namespace ETL.TariUtentiSepi.Classi
         #endregion
 
         #region Metodi
+
         #region Costruttore
         /// <summary>
         /// Costruttore della classe Utenze.
@@ -262,7 +263,7 @@ namespace ETL.TariUtentiSepi.Classi
                 }
 
                 // Nome della tabella di destinazione nel database
-                string destinationTable = $"[{_database.Configurazione.SchemaTari}].[UTENZE_TARI]";
+                string destinationTable = $"[{_database.Configurazione.SchemaTari}].[UTENTI]";
 
                 // Configura i parametri per la copia massiva
                 // int notifyAfter = 10000; // Notifica ogni 10000 righe
@@ -333,7 +334,7 @@ namespace ETL.TariUtentiSepi.Classi
             try
             {
                 // Assegna il comando SQL per inserire i dati di aggiornamento nella tabella di controllo.
-                string sql = $"INSERT INTO [{_database.Configurazione.SchemaTari}].UTENZE_TARI_AGGIORNAMENTI (aggiornamento, cardinalita) VALUES (@aggiornamento, @cardinalita);";
+                string sql = $"INSERT INTO [{_database.Configurazione.SchemaTari}].UTENTIAGGIORNAMENTI (aggiornamento, cardinalita) VALUES (@aggiornamento, @cardinalita);";
 
                 // Definisce il comando SQL.
                 using (SqlCommand comando = new SqlCommand(sql, _database.Connessione, _transazione))
@@ -528,6 +529,7 @@ namespace ETL.TariUtentiSepi.Classi
             }
         }
         #endregion
+
         #endregion
     }
     #endregion
