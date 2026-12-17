@@ -1,3 +1,9 @@
+-- Disabilita l'invio al client dei messaggi sul numero di righe interessate da ciascuna istruzione.
+SET NOCOUNT ON;
+
+-- Imposta il rollback dell'intera transazione in caso di errore di esecuzione.
+SET XACT_ABORT ON;
+
 -- ============================================================================
 -- 1. CONTROLLI PRELIMINARI E PREREQUISITI DI SISTEMA
 -- ============================================================================
