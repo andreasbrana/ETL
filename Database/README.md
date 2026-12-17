@@ -13,6 +13,7 @@ Lo schema dedicato `tari_utenti_sepi` separa gli oggetti applicativi dalle altre
 | DBMS | Microsoft SQL Server |
 | Versione minima | SQL Server 2022 (16.x) |
 | Livello di compatibilità minimo | 160 |
+| Collation delle colonne testuali | `Latin1_General_100_CI_AS_SC` |
 | Linguaggio | Transact-SQL (T-SQL) |
 | Schema | `tari_utenti_sepi` |
 | Proprietario dello schema | `dbo` |
@@ -95,13 +96,15 @@ Il vincolo `df_UTENTI_AGGIORNAMENTI_data_ora` assegna a `data_ora` il valore di 
 
 ## 6. Collation
 
-Tutte le colonne testuali dello schema `tari_utenti_sepi` usano `Latin1_General_100_CS_AS_SC`. La regola si applica alle 30 colonne `nvarchar` di `UTENTI` e alla chiave `aggiornamento` di tipo `char(8)` di `UTENTI_AGGIORNAMENTI`.
+Tutte le colonne testuali dello schema `tari_utenti_sepi` usano `Latin1_General_100_CI_AS_SC`. La regola si applica alle 30 colonne `nvarchar` di `UTENTI` e alla chiave `aggiornamento` di tipo `char(8)` di `UTENTI_AGGIORNAMENTI`.
 
-- `CS` distingue maiuscole e minuscole nei confronti, anche per `codice_fiscale` e per la chiave primaria `aggiornamento`.
+- `CI` non distingue maiuscole e minuscole nei confronti, anche per `codice_fiscale` e per la chiave primaria `aggiornamento`. Non altera il testo memorizzato.
 - `AS` distingue le lettere accentate da quelle senza accento.
 - `SC` supporta i caratteri Unicode supplementari nelle colonne `nvarchar`.
 
-Lo script di creazione applica la collation alle nuove tabelle. Per le installazioni esistenti serve una migrazione dedicata. Prima di ricreare la chiave primaria, verificare che i codici di aggiornamento restino univoci secondo le nuove regole di confronto.
+La collation è dichiarata esplicitamente nelle definizioni delle colonne, indipendentemente da quella predefinita del database. Nei confronti SQL tra dati testuali applicativi e tabelle di riferimento con collation potenzialmente diversa, specificare la collation di progetto con `COLLATE`. Non è prevista alcuna modifica della collation predefinita del database o dell'istanza.
+
+Lo script di creazione applica la collation alle nuove tabelle. Per le installazioni esistenti serve una migrazione dedicata, previa verifica delle dipendenze (in particolare la chiave primaria di `UTENTI_AGGIORNAMENTI` e l'indice sul codice fiscale). Prima di ricreare la chiave primaria, verificare che i codici di aggiornamento restino univoci secondo le nuove regole di confronto: valori distinti solo per maiuscole e minuscole non sono più distinti dalla chiave.
 
 ## 7. Installazione
 
@@ -202,6 +205,27 @@ WHERE s.name = N'tari_utenti_sepi'
     AND i.index_id > 0
 ORDER BY t.name, i.index_id;
 ```
+
+### 8.5 Collation delle colonne testuali
+
+Verificare che siano presenti 31 colonne testuali (30 in `UTENTI` e una in `UTENTI_AGGIORNAMENTI`) e che tutte abbiano collation `Latin1_General_100_CI_AS_SC`. La query è di sola lettura.
+
+```sql
+SELECT
+    t.name AS nome_tabella,
+    c.name AS nome_colonna,
+    c.collation_name AS collation,
+    CASE WHEN c.collation_name = N'Latin1_General_100_CI_AS_SC' THEN 1 ELSE 0 END AS conforme
+FROM sys.columns AS c
+INNER JOIN sys.tables AS t ON c.object_id = t.object_id
+INNER JOIN sys.schemas AS s ON t.schema_id = s.schema_id
+WHERE s.name = N'tari_utenti_sepi'
+    AND t.name IN (N'UTENTI', N'UTENTI_AGGIORNAMENTI')
+    AND c.collation_name IS NOT NULL
+ORDER BY t.name, c.column_id;
+```
+
+Sono attese 31 righe con `conforme = 1`.
 
 ## 9. Documentazione dei metadati
 

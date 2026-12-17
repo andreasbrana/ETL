@@ -225,7 +225,7 @@ Lo schema SQL Server dedicato `tari_utenti_sepi` comprende due tabelle.
 | Chiave primaria | `id` |
 | Tipo di chiave | `int IDENTITY(1,1)` |
 | Indice secondario | `ix_UTENTI_Codice_Fiscale` |
-| Collation delle colonne testuali | `Latin1_General_100_CS_AS_SC` |
+| Collation delle colonne testuali | `Latin1_General_100_CI_AS_SC` |
 
 La chiave primaria identifica il record nel database di destinazione.
 
@@ -241,13 +241,15 @@ La chiave primaria identifica il record nel database di destinazione.
 
 ### 7.3 Regole di confronto dei dati testuali
 
-Tutte le 31 colonne testuali utilizzano `Latin1_General_100_CS_AS_SC`.
+Tutte le 31 colonne testuali utilizzano esplicitamente `Latin1_General_100_CI_AS_SC`, indipendentemente dalla collation predefinita del database.
 
 | Proprietà | Significato |
 |---|---|
-| `CS` | Distingue maiuscole e minuscole, anche nel codice fiscale |
+| `CI` | Non distingue maiuscole e minuscole, anche nel codice fiscale e nella chiave `aggiornamento` |
 | `AS` | Distingue lettere accentate e non accentate |
 | `SC` | Supporta i caratteri Unicode supplementari nelle colonne `nvarchar` |
+
+I confronti SQL con tabelle di riferimento che possono avere una collation diversa devono utilizzare esplicitamente la collation di progetto. I valori testuali memorizzati mantengono la loro rappresentazione originale. Le installazioni esistenti richiedono una migrazione dedicata e una verifica preventiva dell'univocità della chiave `aggiornamento`.
 
 La [documentazione del database](Database/README.md) descrive strutture, indici, vincoli e modalità di installazione.
 

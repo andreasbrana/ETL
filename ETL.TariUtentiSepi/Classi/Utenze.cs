@@ -75,6 +75,7 @@ namespace ETL.TariUtentiSepi.Classi
             // Tenta di aggiornare il campo PAP.
             try
             {
+                // Impone la collation di progetto nei confronti con le tabelle di riferimento PaP.
                 string sql = @$"
                     UPDATE U
                     SET pap =
@@ -83,25 +84,25 @@ namespace ETL.TariUtentiSepi.Classi
                             WHEN NOT EXISTS (
                                 SELECT 1
                                 FROM {_database.Configurazione.SchemaTari}.ODONIMI_PAP O
-                                WHERE O.dug = U.specie
-                                  AND O.duf = U.denominazione_via
+                                WHERE O.dug = U.specie COLLATE Latin1_General_100_CI_AS_SC
+                                  AND O.duf = U.denominazione_via COLLATE Latin1_General_100_CI_AS_SC
                             )
                             THEN 0
                             -- Odonimo presente MA esistono civici specifici
                             WHEN EXISTS (
                                 SELECT 1
                                 FROM {_database.Configurazione.SchemaTari}.CIVICI_PAP C1
-                                WHERE C1.dug = U.specie
-                                  AND C1.duf = U.denominazione_via
+                                WHERE C1.dug = U.specie COLLATE Latin1_General_100_CI_AS_SC
+                                  AND C1.duf = U.denominazione_via COLLATE Latin1_General_100_CI_AS_SC
                             )
                             THEN
                                 CASE
                                     WHEN EXISTS (
                                         SELECT 1
                                         FROM {_database.Configurazione.SchemaTari}.CIVICI_PAP C2
-                                        WHERE C2.dug = U.specie
-                                          AND C2.duf = U.denominazione_via
-                                          AND C2.civico = U.civico
+                                        WHERE C2.dug = U.specie COLLATE Latin1_General_100_CI_AS_SC
+                                          AND C2.duf = U.denominazione_via COLLATE Latin1_General_100_CI_AS_SC
+                                          AND C2.civico = U.civico COLLATE Latin1_General_100_CI_AS_SC
                                     )
                                     THEN 1
                                     ELSE 0
