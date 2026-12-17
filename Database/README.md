@@ -95,9 +95,9 @@ Il vincolo `df_UTENTI_AGGIORNAMENTI_data_ora` assegna a `data_ora` il valore di 
 
 ## 6. Collation
 
-Tutte le colonne testuali dello schema `tari_utenti_sepi` usano `Latin1_General_100_CI_AS_SC`. La regola si applica alle 30 colonne `nvarchar` di `UTENTI` e alla chiave `aggiornamento` di tipo `char(8)` di `UTENTI_AGGIORNAMENTI`.
+Tutte le colonne testuali dello schema `tari_utenti_sepi` usano `Latin1_General_100_CS_AS_SC`. La regola si applica alle 30 colonne `nvarchar` di `UTENTI` e alla chiave `aggiornamento` di tipo `char(8)` di `UTENTI_AGGIORNAMENTI`.
 
-- `CI` ignora le differenze tra maiuscole e minuscole nei confronti, anche per `codice_fiscale`, conservando la grafia originale.
+- `CS` distingue maiuscole e minuscole nei confronti, anche per `codice_fiscale` e per la chiave primaria `aggiornamento`.
 - `AS` distingue le lettere accentate da quelle senza accento.
 - `SC` supporta i caratteri Unicode supplementari nelle colonne `nvarchar`.
 
