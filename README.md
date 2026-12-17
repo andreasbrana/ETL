@@ -53,19 +53,18 @@ The SIA requires an up-to-date, structured dataset on TARI accounts to manage, m
 - Promote interoperability with the Municipality’s other databases.
 - Support the analysis, monitoring, and planning of environmental services.
 
-## 3. Contesto applicativo
+## 3. Application Context
 
-Nei limiti delle finalità istituzionali e delle autorizzazioni previste, le informazioni sulle utenze TARI possono supportare le seguenti attività:
+Within the scope of institutional purposes and applicable authorizations, information on TARI accounts can support the following activities:
 
-- Individuazione delle utenze domestiche e non domestiche.
-- Associazione tra contribuenti e unità immobiliari.
-- Analisi della distribuzione territoriale delle utenze.
-- Gestione delle informazioni associate alle tessere per il conferimento dei rifiuti.
-- Individuazione delle utenze servite dalla raccolta Porta a Porta (PaP).
-- Integrazione con i dati dei conferimenti e con le banche dati territoriali, catastali e toponomastiche.
-- Elaborazione di indicatori statistici e territoriali per pianificare i servizi di raccolta.
+- Identification of domestic and non-domestic accounts.
+- Association of taxpayers with property units.
+- Analysis of the geographical distribution of accounts.
+- Management of information associated with waste disposal access cards.
+- Integration with waste disposal records and geographical, cadastral, and toponymic databases.
+- Calculation of statistical and geographical indicators to support the planning of waste collection services.
 
-La procedura ETL cura l'integrazione dei dati. Le componenti applicative del SIA ne gestiscono la consultazione e le successive elaborazioni.
+The ETL process handles data integration. The SIA application components handle data retrieval and subsequent processing.
 
 ## 4. Architettura della soluzione
 
