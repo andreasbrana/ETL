@@ -12,7 +12,7 @@ ETL process to acquire, process, and update TARI (waste tax) user records from S
 <!-- Procedura ETL (*Extract, Transform, Load*) per acquisire, elaborare e aggiornare nel Sistema Informativo Ambientale del Comune di Pisa l'anagrafe degli utenti della Tassa sui Rifiuti (TARI) proveniente dal gestionale di SEPi S.p.A. (Società Entrate Pisa). -->
 
 > [!IMPORTANT]
-> Il progetto è in fase di sviluppo. Sono disponibili gli script per creare lo schema e le tabelle. L'eseguibile si avvia e termina senza importare dati. Le fasi operative descritte di seguito rappresentano il comportamento previsto. Consultare lo [stato di sviluppo](#17-stato-di-sviluppo) per il dettaglio.
+> The project is currently under development. Scripts for creating the database schema and tables are available. The executable starts and exits without importing any data. The operational steps described below reflect the intended behavior. See the [development status](#17-development-status) section for details.
 
 ## Indice
 
@@ -522,7 +522,7 @@ Per garantire riservatezza, integrità e disponibilità delle informazioni:
 
 Utilizzare dati sintetici o adeguatamente anonimizzati per sviluppo, collaudo e dimostrazioni.
 
-## 17. Stato di sviluppo
+## 17. Development status
 
 | Componente | Stato |
 |---|---|
