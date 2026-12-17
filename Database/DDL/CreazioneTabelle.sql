@@ -46,65 +46,65 @@ BEGIN TRY
       -- Chiave primaria surrogata auto-incrementale (parte da 1, incrementa di 1)
       id int IDENTITY(1, 1) NOT NULL,
 
-      -- Identificativo univoco del contribuente nel gestionale SEPi; collation CS_AS_WS (Case-Sensitive, Accent-Sensitive, Width-Sensitive)
-      codice_soggetto nvarchar(8) COLLATE Latin1_General_100_CS_AS_WS NULL,
+      -- Identificativo univoco del contribuente nel gestionale SEPi
+      codice_soggetto nvarchar(8) COLLATE Latin1_General_100_CI_AS_SC NULL,
 
-      -- Cognome (persona fisica) o ragione sociale (persona giuridica), sensibilizzato su maiuscole/minuscole
-      cognome_denominazione nvarchar(128) COLLATE Latin1_General_100_CS_AS_WS NULL,
+      -- Cognome (persona fisica) o ragione sociale (persona giuridica)
+      cognome_denominazione nvarchar(128) COLLATE Latin1_General_100_CI_AS_SC NULL,
 
-      -- Nome di battesimo (valorizzato per persone fisiche), sensibilizzato su maiuscole/minuscole
-      nome nvarchar(64) COLLATE Latin1_General_100_CS_AS_WS NULL,
+      -- Nome di battesimo (valorizzato per persone fisiche)
+      nome nvarchar(64) COLLATE Latin1_General_100_CI_AS_SC NULL,
 
-      -- Codice fiscale del soggetto; collation CS_AS_WS per confronti esatti senza ambiguità
-      codice_fiscale nvarchar(32) COLLATE Latin1_General_100_CS_AS_WS NULL,
+      -- Codice fiscale del soggetto
+      codice_fiscale nvarchar(32) COLLATE Latin1_General_100_CI_AS_SC NULL,
 
-      -- Partita IVA (per utenze non domestiche); collation CI_AS (Case-Insensitive, Accent-Sensitive)
-      partita_iva nvarchar(16) COLLATE Latin1_General_CI_AS NULL,
+      -- Partita IVA (per utenze non domestiche)
+      partita_iva nvarchar(16) COLLATE Latin1_General_100_CI_AS_SC NULL,
 
       -- Dati anagrafici relativi alla residenza o sede legale del contribuente
-      indirizzo_residenza nvarchar(128) COLLATE Latin1_General_CI_AS NULL,
-      comune_residenza nvarchar(64) COLLATE Latin1_General_CI_AS NULL,
-      cap_residenza nvarchar(16) COLLATE Latin1_General_CI_AS NULL,
-      provincia_residenza nvarchar(4) COLLATE Latin1_General_CI_AS NULL,
+      indirizzo_residenza nvarchar(128) COLLATE Latin1_General_100_CI_AS_SC NULL,
+      comune_residenza nvarchar(64) COLLATE Latin1_General_100_CI_AS_SC NULL,
+      cap_residenza nvarchar(16) COLLATE Latin1_General_100_CI_AS_SC NULL,
+      provincia_residenza nvarchar(4) COLLATE Latin1_General_100_CI_AS_SC NULL,
 
       -- Identificativo dell'Unità Immobiliare (UI) soggetta a tributo TARI
-      ui nvarchar(16) COLLATE Latin1_General_CI_AS NULL,
+      ui nvarchar(16) COLLATE Latin1_General_100_CI_AS_SC NULL,
 
       -- Componenti normalizzate dell'indirizzo dell'utenza (es. specie = 'VIA', denominazione = 'ROMA', civico = '10', bis = 'A')
-      specie nvarchar(16) COLLATE Latin1_General_CI_AS NULL,
-      denominazione_via nvarchar(64) COLLATE Latin1_General_CI_AS NULL,
-      civico nvarchar(8) COLLATE Latin1_General_CI_AS NULL,
-      bis nvarchar(16) COLLATE Latin1_General_CI_AS NULL,
-      cap_ui nvarchar(16) COLLATE Latin1_General_CI_AS NULL,
+      specie nvarchar(16) COLLATE Latin1_General_100_CI_AS_SC NULL,
+      denominazione_via nvarchar(64) COLLATE Latin1_General_100_CI_AS_SC NULL,
+      civico nvarchar(8) COLLATE Latin1_General_100_CI_AS_SC NULL,
+      bis nvarchar(16) COLLATE Latin1_General_100_CI_AS_SC NULL,
+      cap_ui nvarchar(16) COLLATE Latin1_General_100_CI_AS_SC NULL,
 
       -- Tipologia di utenza TARI (es. 'D' = Domestica, 'ND' = Non Domestica)
-      domestica_non_domestica nvarchar(4) COLLATE Latin1_General_CI_AS NULL,
+      domestica_non_domestica nvarchar(4) COLLATE Latin1_General_100_CI_AS_SC NULL,
 
       -- Date di inizio e fine occupazione dell'immobile (memorizzate come testo grezzo proveniente dal tracciato CSV)
-      data_inizio_occupazione nvarchar(16) COLLATE Latin1_General_CI_AS NULL,
-      data_fine_occupazione nvarchar(10) COLLATE Latin1_General_CI_AS NULL,
+      data_inizio_occupazione nvarchar(16) COLLATE Latin1_General_100_CI_AS_SC NULL,
+      data_fine_occupazione nvarchar(10) COLLATE Latin1_General_100_CI_AS_SC NULL,
 
       -- Codici identificativi delle tessere/badge per il conferimento ai cassonetti stradali o centri di raccolta
-      codice_tessera nvarchar(32) COLLATE Latin1_General_CI_AS NULL,
-      tessera_piattaforma nvarchar(32) COLLATE Latin1_General_CI_AS NULL,
+      codice_tessera nvarchar(32) COLLATE Latin1_General_100_CI_AS_SC NULL,
+      tessera_piattaforma nvarchar(32) COLLATE Latin1_General_100_CI_AS_SC NULL,
 
       -- Codice stradario comunale e classificazione merceologica/tariffaria dell'utenza
-      codice_via nvarchar(8) COLLATE Latin1_General_CI_AS NULL,
-      categoria nvarchar(8) COLLATE Latin1_General_CI_AS NULL,
-      sub_categoria nvarchar(8) COLLATE Latin1_General_CI_AS NULL,
-      descrizione_categoria nvarchar(64) COLLATE Latin1_General_CI_AS NULL,
+      codice_via nvarchar(8) COLLATE Latin1_General_100_CI_AS_SC NULL,
+      categoria nvarchar(8) COLLATE Latin1_General_100_CI_AS_SC NULL,
+      sub_categoria nvarchar(8) COLLATE Latin1_General_100_CI_AS_SC NULL,
+      descrizione_categoria nvarchar(64) COLLATE Latin1_General_100_CI_AS_SC NULL,
 
       -- Estremi catastali dell'immobile (foglio, particella/numero, subalterno)
-      foglio nvarchar(8) COLLATE Latin1_General_CI_AS NULL,
-      numero nvarchar(8) COLLATE Latin1_General_CI_AS NULL,
-      subalterno nvarchar(8) COLLATE Latin1_General_CI_AS NULL,
+      foglio nvarchar(8) COLLATE Latin1_General_100_CI_AS_SC NULL,
+      numero nvarchar(8) COLLATE Latin1_General_100_CI_AS_SC NULL,
+      subalterno nvarchar(8) COLLATE Latin1_General_100_CI_AS_SC NULL,
 
       -- Numero Componenti Familiari (NCF) del nucleo e relativa fonte di aggiornamento del dato
-      ncf nvarchar(4) COLLATE Latin1_General_CI_AS NULL,
-      fonte_aggiornamento_ncf nvarchar(32) COLLATE Latin1_General_CI_AS NULL,
+      ncf nvarchar(4) COLLATE Latin1_General_100_CI_AS_SC NULL,
+      fonte_aggiornamento_ncf nvarchar(32) COLLATE Latin1_General_100_CI_AS_SC NULL,
 
       -- Superficie imponibile dell'unità immobiliare espressa in metri quadri (memorizzata come testo dal CSV)
-      superficie nvarchar(16) COLLATE Latin1_General_CI_AS NULL,        
+      superficie nvarchar(16) COLLATE Latin1_General_100_CI_AS_SC NULL,
 
       -- Flag booleano (0/1) che indica se l'utenza è servita dalla raccolta Porta a Porta (PaP)
       pap bit NULL,
@@ -146,7 +146,7 @@ BEGIN TRY
     -- ------------------------------------------------------------------------
     CREATE TABLE tari_utenti_sepi.UTENTI_AGGIORNAMENTI (
       -- Codice identificativo del lotto/flusso di aggiornamento (es. formato YYYYMMDD), usato come chiave primaria
-      aggiornamento char(8) COLLATE Latin1_General_100_CS_AS_WS NOT NULL,
+      aggiornamento char(8) COLLATE Latin1_General_100_CI_AS_SC NOT NULL,
 
       -- Numero totale di record elaborati o caricati in quel singolo aggiornamento
       cardinalita int NULL,

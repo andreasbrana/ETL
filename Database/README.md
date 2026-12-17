@@ -95,12 +95,13 @@ Il vincolo `df_UTENTI_AGGIORNAMENTI_data_ora` assegna a `data_ora` il valore di 
 
 ## 6. Collation
 
-| Collation | Regole di confronto |
-|---|---|
-| `Latin1_General_100_CS_AS_WS` | Distingue maiuscole e minuscole, accenti e larghezza dei caratteri. |
-| `Latin1_General_CI_AS` | Ignora le differenze tra maiuscole e minuscole e distingue gli accenti. |
+Tutte le colonne testuali dello schema `tari_utenti_sepi` usano `Latin1_General_100_CI_AS_SC`. La regola si applica alle 30 colonne `nvarchar` di `UTENTI` e alla chiave `aggiornamento` di tipo `char(8)` di `UTENTI_AGGIORNAMENTI`.
 
-In particolare, `codice_fiscale` distingue maiuscole e minuscole. Verificare la compatibilità delle collation quando si eseguono confronti o `JOIN` tra colonne testuali di strutture diverse.
+- `CI` ignora le differenze tra maiuscole e minuscole nei confronti, anche per `codice_fiscale`, conservando la grafia originale.
+- `AS` distingue le lettere accentate da quelle senza accento.
+- `SC` supporta i caratteri Unicode supplementari nelle colonne `nvarchar`.
+
+Lo script di creazione applica la collation alle nuove tabelle. Per le installazioni esistenti serve una migrazione dedicata. Prima di ricreare la chiave primaria, verificare che i codici di aggiornamento restino univoci secondo le nuove regole di confronto.
 
 ## 7. Installazione
 
