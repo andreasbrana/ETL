@@ -109,9 +109,6 @@ Lo script di creazione applica la collation alle nuove tabelle. Per le installaz
 
 Creare o selezionare il database di destinazione e verificare versione e compatibilità con la query della sezione 8.1. Utilizzare un account autorizzato a creare gli oggetti e a definirne le proprietà estese. Gli script operano sul database corrente e non contengono istruzioni `USE`.
 
-> [!WARNING]
-> Il controllo preliminare di `CreazioneSchema.sql` verifica la presenza di `claster_raw`, `claster_core` e `claster_serving` anziché di `tari_utenti_sepi`. Può quindi bloccare un'installazione valida o tentare di ricreare uno schema esistente. Prima dell'installazione verificare lo schema con la query della sezione 8.2 e correggere il controllo nello script.
-
 ### 7.2 Ordine di esecuzione
 
 | Ordine | Script | Dipendenze |
