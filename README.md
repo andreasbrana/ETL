@@ -1,24 +1,510 @@
-
 # ETL TARI Utenti SEPi
 
-# License
-
-Copyright (c) 2026 Municipality of Pisa (Comune di Pisa).
-
-This software was developed by
-[Dr. Andrea Sbrana](https://github.com/andreasbrana),
-Head of the Environmental Information System Unit (SIA) of
-the Municipality of Pisa.
-
-This software is licensed under the GNU Affero General Public
-License, version 3 or any later version (AGPL-3.0-or-later).
-
-See the [LICENSE](LICENSE) file for the full license text.
-
 ![Language](https://img.shields.io/badge/Language-C%23-green)
-![Framework](https://img.shields.io/badge/Framework-.NET%204.8-purple)
+![Framework](https://img.shields.io/badge/Framework-.NET%20Framework%204.8-purple)
 ![Platform](https://img.shields.io/badge/Platform-Windows-blue)
-![Database](https://img.shields.io/badge/Database-SQL%20Server-red)
-[![License](https://img.shields.io/github/license/andreasbrana/API.Claster?label=License)](LICENSE)
+![Database](https://img.shields.io/badge/Database-SQL%20Server%202022-red)
+[![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)
 ![Status](https://img.shields.io/badge/Status-Development-orange)
 
+**Comune di Pisa · Sistema Informativo Ambientale (SIA)**
+
+Procedura ETL (*Extract, Transform, Load*) per acquisire, elaborare e aggiornare nel Sistema Informativo Ambientale del Comune di Pisa l'anagrafe degli utenti della Tassa sui Rifiuti (TARI) proveniente dal gestionale di SEPi S.p.A. (Società Entrate Pisa).
+
+> [!IMPORTANT]
+> Il progetto è in fase di sviluppo. Sono disponibili gli script per creare lo schema e le tabelle. L'eseguibile si avvia e termina senza importare dati. Le fasi operative descritte di seguito rappresentano il comportamento previsto. Consultare lo [stato di sviluppo](#17-stato-di-sviluppo) per il dettaglio.
+
+## Indice
+
+1. [Introduzione](#1-introduzione)
+2. [Finalità e obiettivi](#2-finalità-e-obiettivi)
+3. [Contesto applicativo](#3-contesto-applicativo)
+4. [Architettura della soluzione](#4-architettura-della-soluzione)
+5. [Origine e contenuto dei dati](#5-origine-e-contenuto-dei-dati)
+6. [Processo ETL](#6-processo-etl)
+7. [Modello dei dati](#7-modello-dei-dati)
+8. [Tecnologie utilizzate](#8-tecnologie-utilizzate)
+9. [Struttura del repository](#9-struttura-del-repository)
+10. [Requisiti di sistema](#10-requisiti-di-sistema)
+11. [Installazione](#11-installazione)
+12. [Configurazione](#12-configurazione)
+13. [Esecuzione della procedura](#13-esecuzione-della-procedura)
+14. [Gestione degli errori e integrità dei dati](#14-gestione-degli-errori-e-integrità-dei-dati)
+15. [Tracciabilità degli aggiornamenti](#15-tracciabilità-degli-aggiornamenti)
+16. [Sicurezza e protezione dei dati personali](#16-sicurezza-e-protezione-dei-dati-personali)
+17. [Stato di sviluppo](#17-stato-di-sviluppo)
+18. [Documentazione tecnica](#18-documentazione-tecnica)
+19. [Autore e titolarità](#19-autore-e-titolarità)
+20. [Licenza](#20-licenza)
+
+## 1. Introduzione
+
+Il Sistema Informativo Ambientale (SIA) del Comune di Pisa necessita di una base informativa aggiornata e strutturata sulle utenze TARI per gestire, monitorare e pianificare i servizi di igiene urbana.
+
+**ETL.TariUtentiSepi** collega il sistema informativo tributario alle applicazioni comunali dedicate alla gestione ambientale e al ciclo integrato dei rifiuti. SEPi mantiene la gestione delle informazioni tributarie nel sistema sorgente. Il SIA ne acquisisce una copia per le finalità istituzionali di propria competenza.
+
+## 2. Finalità e obiettivi
+
+- Automatizzare l'acquisizione periodica dell'anagrafe degli utenti TARI e ridurre le operazioni manuali.
+- Rendere uniformi e ripetibili le importazioni.
+- Preservare la rappresentazione delle informazioni provenienti dal sistema sorgente.
+- Garantire l'integrità e la coerenza dei dati durante gli aggiornamenti.
+- Tracciare i flussi acquisiti e rendere disponibili dati aggiornati alle applicazioni del SIA.
+- Favorire l'interoperabilità con le altre banche dati dell'Ente.
+- Supportare le attività di analisi, controllo e pianificazione dei servizi ambientali.
+
+## 3. Contesto applicativo
+
+Nei limiti delle finalità istituzionali e delle autorizzazioni previste, le informazioni sulle utenze TARI possono supportare le seguenti attività:
+
+- Individuazione delle utenze domestiche e non domestiche.
+- Associazione tra contribuenti e unità immobiliari.
+- Analisi della distribuzione territoriale delle utenze.
+- Gestione delle informazioni associate alle tessere per il conferimento dei rifiuti.
+- Individuazione delle utenze servite dalla raccolta Porta a Porta (PaP).
+- Integrazione con i dati dei conferimenti e con le banche dati territoriali, catastali e toponomastiche.
+- Elaborazione di indicatori statistici e territoriali per pianificare i servizi di raccolta.
+
+La procedura ETL cura l'integrazione dei dati. Le componenti applicative del SIA ne gestiscono la consultazione e le successive elaborazioni.
+
+## 4. Architettura della soluzione
+
+### 4.1 Architettura logica
+
+Il diagramma rappresenta il flusso previsto dal gestionale SEPi al SIA.
+
+```mermaid
+flowchart TD
+    A["SEPi S.p.A.<br/>Gestionale TARI"] --> B["File di interscambio CSV"]
+    B --> C["ETL.TariUtentiSepi<br/>Applicazione console C#"]
+    C --> D["Acquisizione e validazione"]
+    D --> E["Elaborazione dei dati"]
+    E --> F["Caricamento transazionale"]
+    F --> G[("UTENTI")]
+    F --> H[("UTENTI_AGGIORNAMENTI")]
+    G --> I["Sistema Informativo Ambientale<br/>Comune di Pisa"]
+    H --> I
+    C -.-> L["Registrazione eventi e anomalie"]
+    D -.-> L
+    E -.-> L
+    F -.-> L
+```
+
+### 4.2 Componenti
+
+| Componente | Descrizione |
+|---|---|
+| Sistema sorgente | Gestionale TARI di SEPi S.p.A. |
+| Flusso di interscambio | File CSV contenente i dati delle utenze TARI |
+| Motore ETL | Applicazione console `ETL.TariUtentiSepi` |
+| Sistema di destinazione | Microsoft SQL Server |
+| Schema applicativo | `tari_utenti_sepi` |
+| Sistema utilizzatore | Sistema Informativo Ambientale del Comune di Pisa |
+
+### 4.3 Responsabilità applicative
+
+Il flusso è unidirezionale, da SEPi verso il SIA. La procedura non prevede operazioni di scrittura sul gestionale SEPi.
+
+## 5. Origine e contenuto dei dati
+
+### 5.1 Sistema sorgente
+
+SEPi S.p.A. fornisce i dati delle utenze TARI del Comune di Pisa tramite un flusso di interscambio in formato CSV (*Comma-Separated Values*). La struttura del file deve rispettare le specifiche concordate con il fornitore.
+
+### 5.2 Contenuto informativo
+
+| Categoria | Contenuto informativo |
+|---|---|
+| Identificazione del soggetto | Codice del contribuente nel gestionale SEPi |
+| Dati anagrafici | Cognome, nome o denominazione |
+| Identificativi fiscali | Codice fiscale e partita IVA |
+| Residenza | Indirizzo, comune, CAP e provincia |
+| Unità immobiliare | Identificativo dell'unità immobiliare |
+| Toponomastica | Codice e specie della via, denominazione, numero civico, esponente e CAP |
+| Classificazione dell'utenza | Domestica o non domestica |
+| Occupazione | Date di inizio e fine occupazione |
+| Tessere | Identificativi delle tessere per il conferimento dei rifiuti |
+| Classificazione tariffaria | Categoria, sottocategoria e descrizione |
+| Identificativi catastali | Foglio, particella e subalterno |
+| Nucleo familiare | Numero dei componenti e fonte di aggiornamento |
+| Superficie | Superficie imponibile ai fini TARI |
+| Modalità di raccolta | Indicazione del servizio Porta a Porta |
+
+### 5.3 Conservazione dei dati sorgente
+
+Il modello conserva in formato testuale le date di occupazione, la superficie e il numero dei componenti familiari. Questa scelta limita le trasformazioni irreversibili durante l'acquisizione. Le applicazioni che eseguono calcoli o ordinamenti cronologici devono convertire i valori tenendo conto del formato della sorgente.
+
+### 5.4 Caratteristiche del tracciato
+
+Le specifiche di interscambio dovranno definire:
+
+- Convenzione di denominazione dei file, identificativo del lotto e periodicità di trasmissione.
+- Codifica dei caratteri, separatore dei campi e delimitatore dei valori testuali.
+- Presenza e struttura dell'intestazione, numero e ordine delle colonne.
+- Formato delle date e rappresentazione dei numeri e dei valori mancanti.
+
+## 6. Processo ETL
+
+| Fase | Denominazione | Finalità |
+|---|---|---|
+| E | Extract | Acquisizione del flusso sorgente |
+| T | Transform | Interpretazione, validazione ed elaborazione dei dati |
+| L | Load | Caricamento nel sistema di destinazione |
+
+### 6.1 Extract – Acquisizione
+
+1. Individuare il file e verificarne l'esistenza e l'accessibilità.
+2. Identificare il lotto e verificare se è già stato acquisito.
+3. Aprire il file con la codifica prevista.
+4. Verificare l'intestazione e la struttura del tracciato.
+5. Leggere progressivamente i record.
+
+Se il flusso non soddisfa i requisiti di acquisizione, interrompere l'elaborazione e registrare l'anomalia.
+
+### 6.2 Transform – Elaborazione e validazione
+
+- Interpretare il CSV e associare i campi sorgente alle colonne di destinazione.
+- Controllare il numero di campi di ciascun record e la lunghezza massima dei valori.
+- Gestire i campi vuoti e i valori nulli secondo le specifiche del tracciato.
+- Verificare la compatibilità con i tipi di destinazione e applicare le conversioni necessarie.
+- Rilevare le anomalie e determinare la cardinalità del flusso.
+
+Evitare il troncamento implicito dei valori e l'alterazione dei codici identificativi, inclusa la perdita degli zeri iniziali.
+
+### 6.3 Load – Caricamento
+
+1. Aprire la connessione e verificare le strutture dati di destinazione.
+2. Predisporre l'aggiornamento e avviare la transazione.
+3. Caricare i record validati e verificare la cardinalità.
+4. Registrare il lotto di aggiornamento.
+5. Confermare la transazione e rilasciare le risorse.
+
+La pubblicazione dei dati e la registrazione del lotto dovranno avvenire nella stessa transazione. La scelta tra caricamento completo e incrementale resta da definire.
+
+### 6.4 Diagramma di flusso
+
+```mermaid
+flowchart TD
+    A([Avvio]) --> B[Lettura configurazione]
+    B --> C{File disponibile?}
+    C -- No --> X[Registrazione anomalia]
+    C -- Sì --> D[Identificazione aggiornamento]
+    D --> E{Lotto già acquisito?}
+    E -- Sì --> F[Registrazione esito]
+    E -- No --> G[Lettura e validazione CSV]
+    G --> H{Flusso valido?}
+    H -- No --> X
+    H -- Sì --> I[Apertura transazione]
+    I --> L[Caricamento dati]
+    L --> M{Caricamento corretto?}
+    M -- No --> R[Rollback]
+    M -- Sì --> N[Verifica cardinalità]
+    N --> O{Cardinalità coerente?}
+    O -- No --> R
+    O -- Sì --> P[Registrazione aggiornamento]
+    P --> Q{Registrazione riuscita?}
+    Q -- No --> R
+    Q -- Sì --> S[Commit]
+    R --> X
+    S --> F
+    F --> T([Fine])
+    X --> T
+```
+
+## 7. Modello dei dati
+
+Lo schema SQL Server dedicato `tari_utenti_sepi` comprende due tabelle.
+
+### 7.1 UTENTI
+
+`[tari_utenti_sepi].[UTENTI]` raccoglie le informazioni anagrafiche, fiscali, territoriali e tecniche delle utenze TARI.
+
+| Caratteristica | Valore |
+|---|---|
+| Numero di colonne | 32 |
+| Chiave primaria | `id` |
+| Tipo di chiave | `int IDENTITY(1,1)` |
+| Indice secondario | `ix_UTENTI_Codice_Fiscale` |
+| Collation delle colonne testuali | `Latin1_General_100_CS_AS_SC` |
+
+La chiave primaria identifica il record nel database di destinazione.
+
+### 7.2 UTENTI_AGGIORNAMENTI
+
+`[tari_utenti_sepi].[UTENTI_AGGIORNAMENTI]` è destinata allo storico delle acquisizioni.
+
+| Campo | Descrizione |
+|---|---|
+| `aggiornamento` | Identificativo univoco del lotto |
+| `cardinalita` | Numero di record elaborati o caricati |
+| `data_ora` | Data e ora di registrazione dell'aggiornamento |
+
+### 7.3 Regole di confronto dei dati testuali
+
+Tutte le 31 colonne testuali utilizzano `Latin1_General_100_CS_AS_SC`.
+
+| Proprietà | Significato |
+|---|---|
+| `CS` | Distingue maiuscole e minuscole, anche nel codice fiscale |
+| `AS` | Distingue lettere accentate e non accentate |
+| `SC` | Supporta i caratteri Unicode supplementari nelle colonne `nvarchar` |
+
+La [documentazione del database](Database/README.md) descrive strutture, indici, vincoli e modalità di installazione.
+
+## 8. Tecnologie utilizzate
+
+| Tecnologia | Impiego |
+|---|---|
+| C# e Microsoft .NET Framework 4.8 | Sviluppo dell'applicazione console |
+| Microsoft Windows | Piattaforma di esecuzione |
+| Microsoft SQL Server e Transact-SQL | Gestione del database e definizione delle strutture dati |
+| CSV | Interscambio dei dati |
+| XML | Configurazione applicativa |
+| Git e GitHub | Controllo di versione e gestione del repository |
+
+## 9. Struttura del repository
+
+```text
+ETL.TariUtentiSepi/
+├── Database/
+│   ├── DDL/
+│   │   ├── CreazioneSchema.sql
+│   │   ├── CreazioneTabelle.sql
+│   │   └── CreazioneStoredProcedure.sql
+│   └── README.md
+├── ETL.TariUtentiSepi/
+│   ├── Properties/
+│   │   └── AssemblyInfo.cs
+│   ├── app.config
+│   ├── ETL.TariUtentiSepi.csproj
+│   └── Program.cs
+├── ETL.TariUtentiSepi.slnx
+├── .gitattributes
+├── .gitignore
+├── LICENSE
+└── README.md
+```
+
+| File o cartella | Descrizione |
+|---|---|
+| [Database](Database/) | Script SQL e documentazione del database |
+| [Database/DDL](Database/DDL/) | Definizione degli oggetti del database |
+| [ETL.TariUtentiSepi](ETL.TariUtentiSepi/) | Codice sorgente dell'applicazione |
+| [Program.cs](ETL.TariUtentiSepi/Program.cs) | Punto di ingresso dell'applicazione |
+| [app.config](ETL.TariUtentiSepi/app.config) | Configurazione dell'applicazione |
+| [ETL.TariUtentiSepi.csproj](ETL.TariUtentiSepi/ETL.TariUtentiSepi.csproj) | Definizione del progetto C# |
+| [ETL.TariUtentiSepi.slnx](ETL.TariUtentiSepi.slnx) | Soluzione Visual Studio |
+| [LICENSE](LICENSE) | Licenza di distribuzione |
+| [README.md](README.md) | Documentazione generale |
+
+## 10. Requisiti di sistema
+
+### 10.1 Ambiente di sviluppo
+
+- Microsoft Windows e Visual Studio con supporto per C# e soluzioni `.slnx`.
+- .NET Framework 4.8 Developer Pack e MSBuild.
+- Git per il controllo di versione.
+- Microsoft SQL Server 2022 o successivo e SQL Server Management Studio (SSMS) o equivalente per le attività sul database.
+
+### 10.2 Ambiente di esecuzione
+
+| Componente | Requisito previsto |
+|---|---|
+| Sistema operativo | Microsoft Windows compatibile con il framework |
+| Runtime | Microsoft .NET Framework 4.8 |
+| Database | Microsoft SQL Server 2022 o successivo con livello di compatibilità 160 |
+| Connettività | Accesso al database di destinazione |
+| File system | Accesso alle cartelle di interscambio e di registrazione degli eventi |
+
+## 11. Installazione
+
+### 11.1 Acquisizione del codice sorgente
+
+```bash
+git clone https://github.com/andreasbrana/ETL.TariUtentiSepi.git
+cd ETL.TariUtentiSepi
+```
+
+### 11.2 Predisposizione del database
+
+Per la prima installazione, selezionare il database di destinazione in SSMS e seguire le [istruzioni di installazione e verifica](Database/README.md).
+
+| Ordine | Script |
+|---:|---|
+| 1 | [CreazioneSchema.sql](Database/DDL/CreazioneSchema.sql) |
+| 2 | [CreazioneTabelle.sql](Database/DDL/CreazioneTabelle.sql) |
+| 3 | [CreazioneStoredProcedure.sql](Database/DDL/CreazioneStoredProcedure.sql) — verifica le dipendenze, ma non crea ancora procedure |
+
+### 11.3 Compilazione
+
+Aprire `ETL.TariUtentiSepi.slnx` in Visual Studio e selezionare `Debug` per sviluppo e collaudo oppure `Release` per la distribuzione.
+
+In alternativa, dalla radice del repository nel Developer Command Prompt di Visual Studio, eseguire:
+
+```powershell
+msbuild ETL.TariUtentiSepi\ETL.TariUtentiSepi.csproj /t:Rebuild /p:Configuration=Release
+```
+
+### 11.4 Distribuzione
+
+La compilazione Release genera i file in `ETL.TariUtentiSepi\bin\Release\`. Distribuire l'eseguibile insieme al file di configurazione e alle eventuali librerie richieste.
+
+## 12. Configurazione
+
+In fase di compilazione il file XML `app.config` viene copiato nella cartella di destinazione con il nome `ETL.TariUtentiSepi.exe.config`.
+
+La configurazione operativa è ancora da implementare. Sono previsti i seguenti parametri.
+
+| Ambito | Parametri previsti |
+|---|---|
+| Database | Connessione al database di destinazione |
+| Acquisizione | Percorso dei file di interscambio |
+| Tracciato | Codifica, separatori e delimitatori |
+| Elaborazione | Parametri di validazione e caricamento |
+| Archiviazione | Percorso dei file elaborati |
+| Diagnostica | Percorso e livello di dettaglio dei log |
+| Timeout | Tempi massimi di connessione ed elaborazione |
+
+> [!IMPORTANT]
+> Gestire separatamente le configurazioni di sviluppo, collaudo e produzione. Escludere dal repository le credenziali e le informazioni riservate.
+
+## 13. Esecuzione della procedura
+
+### 13.1 Esecuzione manuale
+
+Dalla cartella di compilazione, avviare l'applicazione console in PowerShell.
+
+```powershell
+.\ETL.TariUtentiSepi.exe
+```
+
+Attualmente il metodo `Main` è vuoto. L'uscita senza errori conferma solo l'avvio dell'eseguibile.
+
+### 13.2 Esecuzione pianificata
+
+Una volta implementato e collaudato il caricamento, sarà possibile pianificare l'esecuzione mediante l'Utilità di pianificazione di Windows (*Task Scheduler*) o gli strumenti di orchestrazione dell'Ente, in base alla disponibilità dei flussi SEPi.
+
+Prevedere un'identità di servizio dedicata con permessi limitati, la gestione delle esecuzioni concorrenti, la verifica degli esiti e la registrazione degli eventi e delle anomalie.
+
+## 14. Gestione degli errori e integrità dei dati
+
+### 14.1 Principali categorie di errore
+
+| Categoria | Esempi |
+|---|---|
+| Configurazione | Parametri mancanti o non validi |
+| File system | File assente, non accessibile o incompleto |
+| Formato | Tracciato CSV non conforme |
+| Validazione | Valori incompatibili o troppo lunghi |
+| Connessione | Database non raggiungibile |
+| Autorizzazione | Permessi insufficienti |
+| Caricamento | Errore di inserimento dei record |
+| Integrità | Cardinalità incoerente o lotto duplicato |
+| Transazione | Impossibilità di confermare le operazioni |
+
+### 14.2 Integrità transazionale
+
+La procedura dovrà pubblicare i dati e registrare il lotto in modo atomico. In caso di errore dovrà annullare le operazioni incomplete, conservare l'ultimo insieme di dati valido e consentire un nuovo tentativo. Il controllo dei lotti dovrà impedire acquisizioni duplicate anche in caso di esecuzioni concorrenti.
+
+## 15. Tracciabilità degli aggiornamenti
+
+La tabella `UTENTI_AGGIORNAMENTI` consente di registrare identificativo, cardinalità e data e ora di ciascun lotto. Le query seguenti sono consultabili dopo la creazione delle tabelle.
+
+### 15.1 Storico degli aggiornamenti
+
+```sql
+SELECT aggiornamento, cardinalita, data_ora
+FROM tari_utenti_sepi.UTENTI_AGGIORNAMENTI
+ORDER BY data_ora DESC, aggiornamento DESC;
+```
+
+### 15.2 Ultimo aggiornamento registrato
+
+```sql
+SELECT TOP (1) aggiornamento, cardinalita, data_ora
+FROM tari_utenti_sepi.UTENTI_AGGIORNAMENTI
+ORDER BY data_ora DESC, aggiornamento DESC;
+```
+
+### 15.3 Cardinalità della tabella delle utenze
+
+```sql
+SELECT COUNT_BIG(*) AS cardinalita
+FROM tari_utenti_sepi.UTENTI;
+```
+
+Il conteggio riguarda tutte le righe presenti in tabella. La corrispondenza con la cardinalità dell'ultimo lotto dipende dalla strategia di aggiornamento adottata.
+
+### 15.4 Registrazione degli eventi applicativi
+
+Per ricostruire ogni elaborazione, i log dovranno riportare:
+
+- Data e ora di avvio, identificativo del lotto e nome del file.
+- Numero di record letti, validati, caricati e scartati.
+- Durata dell'elaborazione ed esito finale.
+- Informazioni diagnostiche sulle anomalie, nel rispetto del principio di minimizzazione dei dati personali.
+
+## 16. Sicurezza e protezione dei dati personali
+
+La procedura tratta dati personali dei contribuenti del Comune di Pisa. Il trattamento deve rispettare il Regolamento (UE) 2016/679 (GDPR), il decreto legislativo 30 giugno 2003, n. 196 e successive modificazioni, le disposizioni organizzative e le politiche di sicurezza informatica dell'Ente.
+
+### 16.1 Principi di sicurezza
+
+Per garantire riservatezza, integrità e disponibilità delle informazioni:
+
+- Applicare il principio del privilegio minimo e separare i permessi di installazione da quelli di esecuzione.
+- Proteggere le credenziali, i file di interscambio, le comunicazioni con il database e le copie di sicurezza.
+- Tracciare le operazioni e rispettare i tempi di conservazione definiti dall'Ente.
+
+### 16.2 Protezione del repository
+
+> [!CAUTION]
+> Non pubblicare dati personali reali, flussi CSV di produzione, credenziali, chiavi crittografiche, stringhe di connessione riservate o log contenenti dati personali.
+
+Utilizzare dati sintetici o adeguatamente anonimizzati per sviluppo, collaudo e dimostrazioni.
+
+## 17. Stato di sviluppo
+
+| Componente | Stato |
+|---|---|
+| Soluzione Visual Studio e progetto C# | Predisposti |
+| Schema SQL Server, tabelle e indici | Definiti negli script DDL |
+| Metadati SQL e documentazione del database | Disponibili |
+| Stored procedure applicative | Script predisposto, procedure da implementare |
+| Configurazione operativa | Da implementare |
+| Acquisizione del CSV e validazione del tracciato | Da implementare |
+| Elaborazione dei record | Da implementare |
+| Caricamento e gestione delle transazioni | Da implementare |
+| Registrazione degli aggiornamenti | Da implementare |
+| Logging applicativo e codici di uscita | Da implementare |
+| Test automatici | Da implementare |
+| Collaudo funzionale | Da effettuare |
+
+## 18. Documentazione tecnica
+
+| Documento | Contenuto |
+|---|---|
+| [Database/README.md](Database/README.md) | Architettura, installazione e manutenzione del database |
+| [CreazioneSchema.sql](Database/DDL/CreazioneSchema.sql) | Definizione dello schema applicativo |
+| [CreazioneTabelle.sql](Database/DDL/CreazioneTabelle.sql) | Tabelle, indici, vincoli e proprietà estese |
+| [CreazioneStoredProcedure.sql](Database/DDL/CreazioneStoredProcedure.sql) | Predisposizione delle stored procedure |
+
+Le proprietà estese `MS_Description` documentano lo schema e le colonne direttamente in SQL Server.
+
+## 19. Autore e titolarità
+
+**Comune di Pisa · Sistema Informativo Ambientale (SIA)**
+
+Il software è sviluppato dal [Dott. Andrea Sbrana](https://github.com/andreasbrana), Responsabile del Sistema Informativo Ambientale del Comune di Pisa.
+
+Copyright © 2026 Comune di Pisa.
+
+## 20. Licenza
+
+Il software è distribuito secondo i termini della **GNU Affero General Public License, versione 3 o successiva (AGPL-3.0-or-later)**.
+
+È consentito utilizzare, studiare, modificare e ridistribuire il software nel rispetto delle condizioni previste dalla licenza.
+
+Il software è distribuito nella speranza che possa risultare utile, senza alcuna garanzia, neppure implicita, di commerciabilità o idoneità a uno scopo particolare.
+
+Il testo integrale è disponibile nel file [LICENSE](LICENSE). La licenza riguarda il codice sorgente e la relativa documentazione. La pubblicazione del software non comporta la pubblicazione dei dati personali trattati dall'applicativo.
