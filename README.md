@@ -304,7 +304,7 @@ ETL.TariUtentiSepi/
 - Microsoft Windows e Visual Studio con supporto per C# e soluzioni `.slnx`.
 - .NET Framework 4.8 Developer Pack e MSBuild.
 - Git per il controllo di versione.
-- Microsoft SQL Server 2022 o successivo e SQL Server Management Studio (SSMS) o equivalente per le attività sul database.
+- Microsoft SQL Server 2022 o successivo, con livello di compatibilità almeno pari a 160, e SQL Server Management Studio (SSMS) o equivalente per le attività sul database.
 
 ### 10.2 Ambiente di esecuzione
 
@@ -312,9 +312,11 @@ ETL.TariUtentiSepi/
 |---|---|
 | Sistema operativo | Microsoft Windows compatibile con il framework |
 | Runtime | Microsoft .NET Framework 4.8 |
-| Database | Microsoft SQL Server 2022 o successivo con livello di compatibilità 160 |
+| Database | Microsoft SQL Server 2022 o successivo con livello di compatibilità almeno pari a 160 |
 | Connettività | Accesso al database di destinazione |
 | File system | Accesso alle cartelle di interscambio e di registrazione degli eventi |
+
+SQL Server 2022 con livello di compatibilità 160 costituisce la baseline tecnologica di riferimento. Versioni successive del motore o livelli di compatibilità superiori richiedono la verifica della compatibilità funzionale e prestazionale dell'applicazione e l'approvazione del DBA.
 
 ## 11. Installazione
 

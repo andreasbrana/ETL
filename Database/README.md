@@ -12,13 +12,13 @@ Lo schema dedicato `tari_utenti_sepi` separa gli oggetti applicativi dalle altre
 |---|---|
 | DBMS | Microsoft SQL Server |
 | Versione minima | SQL Server 2022 (16.x) |
-| Livello di compatibilità | 160 |
+| Livello di compatibilità minimo | 160 |
 | Linguaggio | Transact-SQL (T-SQL) |
 | Schema | `tari_utenti_sepi` |
 | Proprietario dello schema | `dbo` |
 | Filegroup di destinazione | `PRIMARY` |
 
-Per le versioni successive di SQL Server è prevista l'approvazione del DBA. Gli script richiedono il livello di compatibilità esattamente pari a 160 anche sulle versioni successive. Se i requisiti di versione o compatibilità non sono soddisfatti, l'esecuzione si interrompe senza modificare la configurazione del database o dell'istanza.
+SQL Server 2022 (16.x) con livello di compatibilità 160 costituisce la baseline tecnologica di riferimento per progettazione, sviluppo e collaudo. Gli script ammettono versioni del motore pari o superiori a SQL Server 2022 e livelli di compatibilità pari o superiori a 160. L'utilizzo di versioni successive del motore o di livelli di compatibilità superiori è subordinato alla verifica della compatibilità funzionale e prestazionale dell'applicazione e all'approvazione del DBA. Se i requisiti di versione o compatibilità non sono soddisfatti, l'esecuzione si interrompe senza modificare la configurazione del database o dell'istanza.
 
 ## 3. Organizzazione della cartella
 
@@ -150,7 +150,7 @@ Gli errori nativi di SQL Server mantengono il proprio codice identificativo.
 
 ### 8.1 Versione e livello di compatibilità
 
-Verificare il nome del database, la versione principale (almeno 16) e il livello di compatibilità (160).
+Verificare il nome del database, la versione principale (almeno 16) e il livello di compatibilità (almeno 160).
 
 ```sql
 SELECT

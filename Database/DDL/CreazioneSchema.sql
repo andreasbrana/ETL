@@ -13,10 +13,10 @@ SET XACT_ABORT ON;
 IF TRY_CONVERT(int, SERVERPROPERTY('ProductMajorVersion')) < 16 OR TRY_CONVERT(int, SERVERPROPERTY('ProductMajorVersion')) IS NULL
     THROW 51000, N'Richiesto SQL Server 2022 (16.x) o successivo, previa approvazione DBA.', 1;
 
--- Verifica che il database corrente abbia il livello di compatibilità impostato esattamente a 160 (SQL Server 2022).
+-- Verifica che il database corrente abbia un livello di compatibilità almeno pari a 160 (SQL Server 2022).
 -- Impedisce l'esecuzione su database migrati ma lasciati in modalità compatibilità precedente, senza alterare configurazioni in automatico.
-IF NOT EXISTS (SELECT 1 FROM sys.databases WHERE database_id = DB_ID() AND compatibility_level = 160)
-    THROW 51000, N'Compatibility level 160 richiesto. Nessuna modifica automatica.', 1;
+IF NOT EXISTS (SELECT 1 FROM sys.databases WHERE database_id = DB_ID() AND compatibility_level >= 160)
+    THROW 51000, N'Compatibility level almeno pari a 160 richiesto. Nessuna modifica automatica.', 1;
 
 
 -- ============================================================================
