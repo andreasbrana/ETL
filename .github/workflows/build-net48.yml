@@ -1,0 +1,35 @@
+name: Build .NET Framework 4.8
+
+on:
+  push:
+    branches: [main]
+
+  pull_request:
+    branches: [main]
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 15
+
+    steps:
+
+      - name: Acquisizione codice sorgente
+        uses: actions/checkout@v6
+
+      - name: Configurazione MSBuild
+        uses: microsoft/setup-msbuild@v3
+
+      - name: Compilazione
+        run: >
+          msbuild ETL.TariUtentiSepi/ETL.TariUtentiSepi.csproj
+          -restore
+          -p:RestorePackagesConfig=true
+          -p:Configuration=Release
+          -m
+          -verbosity:minimal
