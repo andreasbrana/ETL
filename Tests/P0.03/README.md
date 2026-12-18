@@ -14,7 +14,7 @@ Il risultato è riportato per ciascun test. L'exit code del programma di test è
 
 ## Casistiche del parser (P0.03-bis)
 
-Il programma comprende 67 test sintetici, inclusi quelli di regressione P0.03. Sono esercitati sia il percorso basato su `TextReader` sia la lettura da `Stream` con byte sintetici e le codifiche effettive:
+Il programma comprende 70 test sintetici, inclusi quelli di regressione P0.03. Sono esercitati sia il percorso basato su `TextReader` sia la lettura da `Stream` con byte sintetici e le codifiche effettive:
 
 - Tracciato con e senza separatore terminale; preservazione dell'ultimo campo informativo, anche se vuoto.
 - Terminatore mancante o in eccesso nell'intestazione e nei record; rifiuto dei flussi privi di record utili.
@@ -45,3 +45,7 @@ In un database SQL Server di collaudo isolato, con dati esclusivamente sintetici
 | Errore nella query di cardinalità, con soglia configurata | Rollback prima del DELETE |
 
 Verificare lo stato di entrambe le tabelle prima e dopo ciascun caso negativo. Non eseguire questi test con le credenziali o i flussi di produzione.
+
+## P0.07 – Contatori del parser
+
+Tre prove verificano che i conteggi escludano intestazione e righe bianche, che il primo scarto lasci visibili i conteggi pur invalidando la tabella e che una nuova lettura con BOM incompatibile azzeri i contatori precedenti.

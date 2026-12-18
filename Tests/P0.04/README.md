@@ -15,6 +15,10 @@ Le implementazioni di prova di `IDatabase` e `IUtenze` simulano l'accesso a SQL 
 
 P0.06 aggiunge 13 casi per le due modalità di autenticazione. Verificano la protezione delle opzioni TLS durante apertura e riconnessione, l'isolamento dei valori nella stringa di connessione e il rifiuto senza accesso al database di configurazioni ambigue, incomplete o con password in chiaro.
 
+## P0.07 – Tracciabilità
+
+Le 48 prove includono cinque nuovi casi dedicati a GUID distinti per lo stesso lotto, nome file riservato, argomenti errati, registro inaccessibile e rilascio fallito dopo il commit. Per ogni avvio di importazione la suite verifica anche la durata non decrescente, l'identificativo comune fra console e log, il riepilogo, la categoria in caso di errore e l'assenza di percorsi o valori riservati. Con il log indisponibile dopo il commit, il riepilogo su standard error deve conservare il numero di righe pubblicate.
+
 ## Collaudo su Windows con SQL Server isolato
 
 Il [collaudo automatizzato P0.04-bis](../P0.04-bis/) comprende le prove di disconnessione di P0.05-bis. I test locali controllano anche la decisione da prendere in base a lotto, identificativo, cardinalità e presenza di snapshot successivi.

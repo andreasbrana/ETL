@@ -1,6 +1,6 @@
 # P0.04-bis – Collaudo di integrazione automatizzato su SQL Server 2022
 
-**Fase 1 · Prerequisito P0.04 · Estensioni P0.05, P0.05-bis e P0.06**
+**Fase 1 · Prerequisito P0.04 · Estensioni P0.05, P0.05-bis, P0.06 e P0.07**
 
 Il collaudo esegue il binario Release di `ETL.TariUtentiSepi` con il parser e le transazioni reali. Confronta il codice restituito a Windows, la diagnostica e i dati persistiti. Ogni prova negativa verifica la causa prevista e lo stato delle tabelle, inclusi i casi in cui il server ha già confermato la transazione.
 
@@ -18,7 +18,7 @@ Il [workflow](../../.github/workflows/integration-sql2022.yml) è separato dalla
 
 ## Criteri di accettazione
 
-I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis e gli 8 di P0.06 si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **78 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
+I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis, gli 8 di P0.06 e i 2 di P0.07 si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **82 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
 
 | Prova | Codice ETL | Riscontro SQL |
 |---|---:|---|
@@ -94,6 +94,17 @@ Le [prove di sicurezza](Sicurezza.cs) verificano entrambi i metodi di autenticaz
 | Permesso di esecuzione revocato temporaneamente | Codice 1 con errore SQL 229, nessuna modifica |
 
 Il workflow esegue due volte lo script della procedura e del ruolo per verificarne la ripetibilità. Il segreto di prova contiene anche separatori e caratteri non ASCII. La [build Windows](../../.github/workflows/build-net48.yml) verifica separatamente lo [script PowerShell di protezione](VerificaProtezione.ps1) con DPAPI e il rifiuto di sovrascrivere un file esistente.
+
+## P0.07 – Logging e tracciabilità delle esecuzioni
+
+Le [prove di tracciabilità](Tracciabilita.cs) aggiungono due scenari per modalità sullo stesso file di log del primo caricamento.
+
+| Prova | Riscontro |
+|---|---|
+| Rilancio del primo lotto | Codice 0, nuovo GUID, quattro contatori a zero, log precedente conservato e tabelle invariate |
+| Due righe valide, una riga bianca e una non valida | Codice 1, categoria `Validazione`, tre righe lette, due validate, nessuna pubblicata e una scartata. Il nome file libero compare solo come impronta. Le tabelle restano invariate. |
+
+Le prove esistenti confrontano il GUID di console e log con `id_esecuzione` per ogni pubblicazione. Nelle prove concorrenti separano i log per GUID e verificano l'attribuzione delle righe, anche con due processi sullo stesso lotto. Il riepilogo distingue rollback, commit confermato dopo la riconnessione e risultato incerto. Il collaudo verifica anche che la diagnostica escluda valori sintetici riservati, login, password e percorsi locali.
 
 ## Isolamento
 
