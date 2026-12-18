@@ -79,38 +79,18 @@ namespace ETL.TariUtentiSepi.Classi
         /// </summary>
         private void CancellaDati()
         {
-            // Tenta di cancellare i dati esistenti nel database.
             try
             {
-                // Assegna il comando SQL per cancellare i dati esistenti nella tabella UTENTI del database.
-                string sql = $"DELETE FROM {TabellaUtenti} WITH (TABLOCKX)";
-
-                // Definisce il comando SQL.
-                using (SqlCommand comando = new SqlCommand(sql, _database.Connessione, _transazione))
+                using SqlCommand comando = new($"{SchemaSql}.[PreparaCaricamento]", _database.Connessione, _transazione)
                 {
-                    // Imposta un timeout illimitato per l'esecuzione del comando SQL, in quanto potrebbe richiedere molto tempo se la tabella contiene molti dati.
-                    comando.CommandTimeout = 0;
-
-                    // Esegue il comando SQL.
-                    comando.ExecuteNonQuery();
-                }
-
-                // Assegna il comando SQL per resettare l'identità della tabella UTENTI del database.
-                sql = $"DBCC CHECKIDENT (N'{TabellaUtenti.Replace("'", "''")}', RESEED, 0)";
-
-                // Definisce il comando SQL.
-                using (SqlCommand comando = new SqlCommand(sql, _database.Connessione, _transazione))
-                {
-                    // Esegue il comando SQL.
-                    comando.ExecuteNonQuery();
-                }
-
+                    CommandType = CommandType.StoredProcedure,
+                    CommandTimeout = 0
+                };
+                comando.ExecuteNonQuery();
             }
-            // Gestisce le eccezioni.
             catch (Exception causa)
             {
-                // Rilancia l'eccezione per la gestione a livelli superiori.
-                throw new ErroreProcedura("cancellazione dati fallita", causa);
+                throw new ErroreProcedura($"preparazione del caricamento fallita ({ErroreProcedura.Descrive(causa)})", causa);
             }
         }
         #endregion
@@ -196,7 +176,10 @@ namespace ETL.TariUtentiSepi.Classi
         {
             try
             {
-                using SqlBulkCopy copia = new(_database.Connessione, SqlBulkCopyOptions.KeepNulls, _transazione);
+                // Senza ALTER sulla tabella non è consentito saltare vincoli o trigger.
+                const SqlBulkCopyOptions opzioni = SqlBulkCopyOptions.KeepNulls |
+                    SqlBulkCopyOptions.CheckConstraints | SqlBulkCopyOptions.FireTriggers;
+                using SqlBulkCopy copia = new(_database.Connessione, opzioni, _transazione);
                 copia.DestinationTableName = TabellaUtenti;
                 // Tutti i batch partecipano alla stessa transazione esterna.
                 copia.BatchSize = 10000;
@@ -208,7 +191,7 @@ namespace ETL.TariUtentiSepi.Classi
             }
             catch (Exception causa)
             {
-                throw new ErroreProcedura("inserimento dati fallito", causa);
+                throw new ErroreProcedura($"inserimento dati fallito ({ErroreProcedura.Descrive(causa)})", causa);
             }
         }
         #endregion

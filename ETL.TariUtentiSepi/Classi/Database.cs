@@ -49,14 +49,11 @@ namespace ETL.TariUtentiSepi.Classi
         /// <returns>Restituisce 'true' se la connessione è avvenuta con successo, altrimenti 'false'.</returns>
         public bool Connette(out string errore)
         {
-            // Crea la connessione al database
-            _connessione = new SqlConnection(Configurazione.StringaConnessioneDatabase);
-
             // Prova a connettersi al database
             try
             {
                 // Apre la connessione al database
-                _connessione.Open();
+                _connessione = Configurazione.Accesso.ApreConnessione();
 
                 // Se gli schema previsti non sono presenti nel database
                 if (!VerificaSchema(out errore))
@@ -98,7 +95,7 @@ namespace ETL.TariUtentiSepi.Classi
                     4060 => "database non valido",
                     18456 => "credenziali non valide",
                     10054 => "errore di rete",
-                    _ => "errore sconosciuto"
+                    _ => $"errore SQL {eccezione.Number}"
                 };
 
                 // Rilascia le risorse della connessione al database
@@ -164,13 +161,13 @@ namespace ETL.TariUtentiSepi.Classi
             catch (SqlException eccezione)
             {
                 // Solleva un'eccezione con il relativo messaggio di errore
-                throw new Exception($"errore durante la disconnessione dal database ({eccezione.Message})");
+                throw new ErroreProcedura("errore durante la disconnessione dal database", eccezione);
             }
             // Se si verifica un'eccezione generica
             catch (Exception eccezione)
             {
                 // Solleva un'eccezione con il relativo messaggio di errore
-                throw new Exception($"errore generico durante la disconnessione dal database ({eccezione.Message})");
+                throw new ErroreProcedura("errore durante la disconnessione dal database", eccezione);
             }
         } // Disconnette
 
@@ -249,7 +246,7 @@ namespace ETL.TariUtentiSepi.Classi
         private bool VerificaSchema(out string errore)
         {
             // Query SQL verificare la presenza dello schema
-            string sql = "SELECT COUNT(schema_name) FROM INFORMATION_SCHEMA.SCHEMATA WHERE schema_name IN (@schemaTari)";
+            string sql = "SELECT COUNT(*) FROM sys.schemas WHERE name = @schemaTari";
             //string sql = "SELECT COUNT(schema_name) FROM INFORMATION_SCHEMA.SCHEMATA WHERE schema_name IN (@schemaTari, @schemaStradario)";
 
             // Prova a verificare la presenza degli schema

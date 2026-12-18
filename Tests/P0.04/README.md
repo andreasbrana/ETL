@@ -13,6 +13,8 @@ Le prove controllano il codice restituito, i messaggi in console e nel log, l'or
 
 Le implementazioni di prova di `IDatabase` e `IUtenze` simulano l'accesso a SQL Server e l'esito della scrittura. Alcuni casi usano il parser reale o tentano la consultazione del registro con una connessione assente. Nessun test apre connessioni di rete o richiede dati operativi.
 
+P0.06 aggiunge 13 casi per le due modalità di autenticazione. Verificano la protezione delle opzioni TLS durante apertura e riconnessione, l'isolamento dei valori nella stringa di connessione e il rifiuto senza accesso al database di configurazioni ambigue, incomplete o con password in chiaro.
+
 ## Collaudo su Windows con SQL Server isolato
 
 Il [collaudo automatizzato P0.04-bis](../P0.04-bis/) comprende le prove di disconnessione di P0.05-bis. I test locali controllano anche la decisione da prendere in base a lotto, identificativo, cardinalità e presenza di snapshot successivi.

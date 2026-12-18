@@ -17,10 +17,12 @@
     <Reference Include="System" />
     <Reference Include="System.Core" />
     <Reference Include="System.Data" />
+    <Reference Include="System.Security" />
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="Sicurezza.cs" />
     <Compile Include="EsitoCommit.cs" />
     <Compile Include="ConcorrenzaERiconciliazione.cs" />
     <Compile Include="DatabaseDiProva.cs" />

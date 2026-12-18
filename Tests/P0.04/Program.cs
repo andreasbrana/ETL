@@ -94,8 +94,14 @@ separatore_terminale_csv=false
 server=esempio.invalid
 nome=prova
 schema=prova
-utente=prova
-password={Riservato}");
+autenticazione=windows");
+            }
+
+            public void VerificaAccessoRespinto(string opzioni, string messaggio)
+            {
+                File.WriteAllText(Ini, File.ReadAllText(Ini).Replace("autenticazione=windows", opzioni));
+                Verifica(1, "", messaggio, "-a -p", logAtteso: false);
+                VerificaCondizione(!File.Exists(Log), "accesso al log con configurazione respinta");
             }
 
             public void CreaLotti()
@@ -195,6 +201,53 @@ password={Riservato}");
                 {
                     File.WriteAllText(p.Ini, File.ReadAllText(p.Ini).Replace("utf-8", "utf-16"));
                     p.Verifica(1, "", "codifica_csv", "-a -p", false);
+                }),
+                ("INI precedente con password in chiaro", p =>
+                    p.VerificaAccessoRespinto("utente=prova\nPaSsWoRd=" + Riservato, "Password in chiaro vietata")),
+                ("Autenticazione mancante", p =>
+                    p.VerificaAccessoRespinto("", "DATABASE-autenticazione")),
+                ("Autenticazione sconosciuta senza ripiego", p =>
+                    p.VerificaAccessoRespinto("autenticazione=" + Riservato, "DATABASE-autenticazione")),
+                ("Autenticazione Windows con login SQL", p =>
+                    p.VerificaAccessoRespinto("autenticazione=windows\nutente=" + Riservato, "incompatibile")),
+                ("Autenticazione Windows con file DPAPI", p =>
+                    p.VerificaAccessoRespinto("autenticazione=windows\nfile_password=test.dpapi", "incompatibile")),
+                ("Autenticazione SQL senza utente", p =>
+                    p.VerificaAccessoRespinto("autenticazione=sql\nfile_password=test.dpapi", "DATABASE-utente")),
+                ("Autenticazione SQL senza segreto protetto", p =>
+                    p.VerificaAccessoRespinto("autenticazione=sql\nutente=" + Riservato, "DATABASE-file_password")),
+                ("File SQL in chiaro", p =>
+                    p.VerificaAccessoRespinto("autenticazione=sql\nutente=prova\nfile_password=password.txt", ".dpapi")),
+                ("Opzione TLS non consentita", p =>
+                    p.VerificaAccessoRespinto("autenticazione=windows\nTrustServerCertificate=true", "non riconosciuto")),
+                ("Parametro di autenticazione ambiguo", p =>
+                    p.VerificaAccessoRespinto("autenticazione=windows\nAUTENTICAZIONE=sql", "duplicato")),
+                ("Sezione DATABASE duplicata", p =>
+                    p.VerificaAccessoRespinto("autenticazione=windows\n[database]\npassword=" + Riservato, "duplicata")),
+                ("Connessione Windows cifrata senza segreti", p =>
+                {
+                    Configurazione configurazione = new(p.Ini);
+                    VerificaCondizione(configurazione.Legge(out _), "configurazione Windows respinta");
+                    var opzioni = configurazione.Accesso.Opzioni(15);
+                    VerificaCondizione(opzioni.IntegratedSecurity && opzioni.Encrypt &&
+                        !opzioni.TrustServerCertificate && !opzioni.PersistSecurityInfo &&
+                        opzioni.UserID == "" && opzioni.Password == "", "opzioni Windows errate");
+                }),
+                ("Connessione SQL con separatori e riconnessione protetta", p =>
+                {
+                    const string server = "esempio.invalid;Encrypt=False;TrustServerCertificate=True";
+                    string[] righe = { "[DATABASE]", "server=" + server, "nome=prova", "schema=prova",
+                        "autenticazione=sql", "utente=" + Riservato, "file_password=test.dpapi" };
+                    var accesso = AccessoDatabase.Legge(righe, p.Ini);
+                    foreach (int timeout in new[] { 15, 5 })
+                    {
+                        var opzioni = new SqlConnectionStringBuilder(accesso.Opzioni(timeout).ConnectionString);
+                        VerificaCondizione(opzioni.DataSource == server && opzioni.Encrypt &&
+                            !opzioni.IntegratedSecurity && !opzioni.TrustServerCertificate && !opzioni.PersistSecurityInfo &&
+                            !opzioni.Pooling && !opzioni.Enlist && opzioni.ConnectRetryCount == 0 &&
+                            opzioni.ConnectTimeout == timeout && !opzioni.ConnectionString.Contains(Riservato) &&
+                            opzioni.Password == "", "opzioni SQL non sicure");
+                    }
                 }),
                 ("Log non scrivibile all'avvio", p =>
                 {

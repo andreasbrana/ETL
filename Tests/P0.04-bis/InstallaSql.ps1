@@ -37,3 +37,55 @@ if ($setup.ExitCode -notin 0, 3010) {
     throw "Installazione SQL Server fallita ($($setup.ExitCode))."
 }
 (Get-Service -Name 'MSSQL$SEPITEST').WaitForStatus('Running', [TimeSpan]::FromMinutes(2))
+
+# Certificato temporaneo limitato alla VM effimera. L'ETL verifica catena e nome.
+$istanza = Get-ItemPropertyValue 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL' -Name SEPITEST
+$rete = "HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\$istanza\MSSQLServer\SuperSocketNetLib"
+$servizio = Get-CimInstance Win32_Service -Filter 'Name="MSSQL$SEPITEST"'
+$fqdn = [Net.Dns]::GetHostEntry($env:COMPUTERNAME).HostName
+$nomi = @($fqdn, $env:COMPUTERNAME, 'localhost') | Select-Object -Unique
+$opzioni = @{
+    Type = 'SSLServerAuthentication'
+    DnsName = $nomi
+    CertStoreLocation = 'Cert:\LocalMachine\My'
+    Provider = 'Microsoft RSA SChannel Cryptographic Provider'
+    KeySpec = 'KeyExchange'
+    KeyLength = 2048
+    KeyExportPolicy = 'NonExportable'
+    KeyAlgorithm = 'RSA'
+    HashAlgorithm = 'SHA256'
+    NotAfter = (Get-Date).AddDays(1)
+}
+$certificato = New-SelfSignedCertificate @opzioni
+# PowerShell 7 può esporre la chiave CSP tramite un wrapper CNG privo di CspKeyContainerInfo.
+# Risolvere un solo file dal contenitore del certificato. Mai impostare ACL sulla cartella.
+$contenitore = (& certutil.exe -store My $certificato.Thumbprint | Out-String)
+if ($LASTEXITCODE -ne 0) { throw 'Lettura del contenitore TLS non riuscita.' }
+$cartellaChiavi = Join-Path $env:ProgramData 'Microsoft\Crypto\RSA\MachineKeys'
+$chiavi = @(Get-ChildItem -LiteralPath $cartellaChiavi -File -Force |
+    Where-Object { $contenitore.Contains($_.Name) })
+if ($chiavi.Count -ne 1) { throw 'Impossibile identificare univocamente il file della chiave TLS.' }
+$chiave = $chiavi[0].FullName
+$sid = [Security.Principal.NTAccount]::new($servizio.StartName).Translate(
+    [Security.Principal.SecurityIdentifier])
+& icacls.exe $chiave /grant ("*{0}:(R)" -f $sid.Value) | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'Autorizzazione della chiave TLS non riuscita.' }
+$pubblico = Join-Path $env:RUNNER_TEMP 'SEPITEST.cer'
+Export-Certificate -Cert $certificato -FilePath $pubblico | Out-Null
+Import-Certificate -FilePath $pubblico -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+Set-ItemProperty -Path $rete -Name Certificate -Value $certificato.Thumbprint.ToLowerInvariant()
+Write-Host "Certificato TLS per $fqdn, account del servizio $($servizio.StartName)"
+Stop-Service -Name 'MSSQL$SEPITEST' -Force
+(Get-Service -Name 'MSSQL$SEPITEST').WaitForStatus('Stopped', [TimeSpan]::FromMinutes(1))
+try {
+    Start-Service -Name 'MSSQL$SEPITEST'
+    (Get-Service -Name 'MSSQL$SEPITEST').WaitForStatus('Running', [TimeSpan]::FromMinutes(2))
+}
+catch {
+    $log = "$env:ProgramFiles\Microsoft SQL Server\$istanza\MSSQL\Log\ERRORLOG"
+    if (Test-Path $log) {
+        Select-String -Path $log -Pattern 'certificate|failed|error:|TDSSNI' |
+            Select-Object -Last 15 | ForEach-Object { Write-Host $_.Line }
+    }
+    throw
+}

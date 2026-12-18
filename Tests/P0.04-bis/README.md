@@ -1,6 +1,6 @@
 # P0.04-bis – Collaudo di integrazione automatizzato su SQL Server 2022
 
-**Fase 1 · Prerequisito P0.04 · Estensioni P0.05 e P0.05-bis**
+**Fase 1 · Prerequisito P0.04 · Estensioni P0.05, P0.05-bis e P0.06**
 
 Il collaudo esegue il binario Release di `ETL.TariUtentiSepi` con il parser e le transazioni reali. Confronta il codice restituito a Windows, la diagnostica e i dati persistiti. Ogni prova negativa verifica la causa prevista e lo stato delle tabelle, inclusi i casi in cui il server ha già confermato la transazione.
 
@@ -18,7 +18,7 @@ Il [workflow](../../.github/workflows/integration-sql2022.yml) è separato dalla
 
 ## Criteri di accettazione
 
-I 12 scenari iniziali, i 10 di P0.05 e i 9 di P0.05-bis si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **62 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
+I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis e gli 8 di P0.06 si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **78 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
 
 | Prova | Codice ETL | Riscontro SQL |
 |---|---:|---|
@@ -78,11 +78,28 @@ Nelle due prove di disconnessione, la sessione amministrativa identifica la rich
 
 Negli ultimi tre casi il collaudo predispone lo stato SQL e simula l'errore del client. Per ciascun guasto verifica una sola chiamata di conferma, il messaggio specifico e l'assenza di falsi successi e credenziali nel log e in console.
 
+## P0.06 – Credenziali e privilegi SQL
+
+Le [prove di sicurezza](Sicurezza.cs) verificano entrambi i metodi di autenticazione. Il collaudo usa il login SQL temporaneo per tutte le importazioni. L'identità Windows del runner è amministrativa e la prova integrata si limita a leggere il metodo di autenticazione della sessione.
+
+| Prova | Riscontro |
+|---|---|
+| File DPAPI assente | Codice 1 e tabelle invariate |
+| File DPAPI corrotto | Codice 1 senza ripiego su Windows |
+| Connessione Windows | Il server conferma l'autenticazione integrata |
+| Login SQL | Verifica del ruolo ETL e dei privilegi effettivi sulle tabelle e sulla procedura |
+| Cancellazione diretta | Errore SQL 229 |
+| Preparazione senza transazione | Errore SQL 51003 |
+| Preparazione senza blocco esclusivo | Errore SQL 51004 |
+| Permesso di esecuzione revocato temporaneamente | Codice 1 con errore SQL 229, nessuna modifica |
+
+Il workflow esegue due volte lo script della procedura e del ruolo per verificarne la ripetibilità. Il segreto di prova contiene anche separatori e caratteri non ASCII. La [build Windows](../../.github/workflows/build-net48.yml) verifica separatamente lo [script PowerShell di protezione](VerificaProtezione.ps1) con DPAPI e il rifiuto di sovrascrivere un file esistente.
+
 ## Isolamento
 
-- Il runner GitHub `windows-2022` installa SQL Server 2022 Express dal pacchetto Microsoft verificato con SHA-256. L'istanza locale `SEPITEST` usa memoria condivisa, con TCP e named pipe disabilitati.
+- Il runner GitHub `windows-2022` installa SQL Server 2022 Express dal pacchetto Microsoft verificato con SHA-256. L'istanza locale `SEPITEST` usa memoria condivisa, con TCP e named pipe disabilitati. Il certificato TLS temporaneo viene installato e reso attendibile esclusivamente sulla VM di collaudo.
 - Il collaudo verifica il motore 16.x e imposta la compatibilità a 160 solo sul database appena creato. Esegue i tre [script DDL del repository](../../Database/DDL/) nell'ordine di installazione.
-- Una connessione Windows prepara il database e verifica i risultati. L'ETL usa un login SQL temporaneo dedicato. Il ruolo `db_ddladmin` serve per `DBCC CHECKIDENT` nel solo database di prova.
-- Il programma genera CSV sintetici, INI e log in una cartella temporanea. Al termine rimuove i file, il login e il database. Il workflow non pubblica artefatti e GitHub elimina la macchina virtuale.
+- Una connessione Windows prepara il database e verifica i risultati. L'ETL usa un login SQL temporaneo dedicato. Il login appartiene al solo ruolo applicativo `etl_tari_caricamento` oltre a `public`. La password del login viene protetta con DPAPI nel profilo del runner.
+- Il programma genera CSV sintetici, file DPAPI, INI e log in una cartella temporanea. Al termine rimuove i file, il login e il database. Il workflow non pubblica artefatti e GitHub elimina la macchina virtuale.
 
 Restano da verificare separatamente il comportamento della rete e i volumi effettivi nell'ambiente operativo.

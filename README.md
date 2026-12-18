@@ -350,6 +350,8 @@ ETL.TariUtentiSepi/
 │   ├── app.config
 │   ├── ETL.TariUtentiSepi.csproj
 │   └── Program.cs
+├── Strumenti/
+│   └── Proteggi-PasswordSql.ps1
 ├── ETL.TariUtentiSepi.slnx
 ├── .gitattributes
 ├── .gitignore
@@ -409,9 +411,9 @@ Per la prima installazione, selezionare il database di destinazione in SSMS e se
 |---:|---|
 | 1 | [CreazioneSchema.sql](Database/DDL/CreazioneSchema.sql) |
 | 2 | [CreazioneTabelle.sql](Database/DDL/CreazioneTabelle.sql) |
-| 3 | [CreazioneStoredProcedure.sql](Database/DDL/CreazioneStoredProcedure.sql) — verifica le dipendenze, ma non crea ancora procedure |
+| 3 | [CreazioneStoredProcedure.sql](Database/DDL/CreazioneStoredProcedure.sql) — installa la procedura di preparazione e il ruolo ETL |
 
-Per aggiornare un database già installato, eseguire la [migrazione P0.05-bis](Database/Migrazioni/P0.05-bis.sql) prima di avviare il nuovo eseguibile. La [procedura di aggiornamento](Database/README.md#76-aggiornamento-p005-bis) conserva lo storico. Le nuove installazioni includono già la colonna.
+Per aggiornare un database esistente fermare l'ETL, applicare la [migrazione P0.05-bis](Database/Migrazioni/P0.05-bis.sql) se manca `id_esecuzione`, quindi eseguire il terzo script. Seguire le [istruzioni sui privilegi](Database/README.md#77-privilegi-di-esecuzione-p006) e aggiornare la sezione `[DATABASE]` dell'INI (§12). Le nuove installazioni includono già la colonna.
 
 ### 11.3 Compilazione
 
@@ -427,7 +429,7 @@ msbuild ETL.TariUtentiSepi\ETL.TariUtentiSepi.csproj /t:Rebuild /p:Configuration
 
 Il workflow [Build .NET Framework 4.8](https://github.com/andreasbrana/ETL.TariUtentiSepi/actions/workflows/build-net48.yml) compila il progetto in configurazione `Release` mediante MSBuild in un ambiente Windows Server 2022. Si attiva sui push e sulle pull request verso `main` e può essere avviato manualmente. Il badge Build Status mostra l'esito del workflow sul branch `main`.
 
-Prima della pubblicazione il workflow esegue i [test del parser](Tests/P0.03/) e i [test di propagazione degli esiti](Tests/P0.04/) con dati sintetici. Se i test riescono, il workflow pubblica un archivio denominato `ETL.TariUtentiSepi-net48-Release-<run_number>-<run_attempt>`, conservato per 30 giorni. L'archivio contiene l'eseguibile, il file `ETL.TariUtentiSepi.exe.config`, le eventuali DLL e i file PDB di compilazione, la licenza e un riferimento al commit sorgente (`SOURCE.txt`). Non include il file INI operativo, i CSV di produzione o i log applicativi.
+Prima della pubblicazione il workflow esegue i [test del parser](Tests/P0.03/) e i [test di propagazione degli esiti](Tests/P0.04/) con dati sintetici. Se i test riescono, il workflow pubblica un archivio denominato `ETL.TariUtentiSepi-net48-Release-<run_number>-<run_attempt>`, conservato per 30 giorni. L'archivio contiene l'eseguibile, il file `ETL.TariUtentiSepi.exe.config`, le eventuali DLL e i file PDB di compilazione, lo script `Proteggi-PasswordSql.ps1`, la licenza e un riferimento al commit sorgente (`SOURCE.txt`). Non include il file INI operativo, i CSV di produzione o i log applicativi.
 
 Per scaricare l'archivio, accedere a **Actions**, selezionare il workflow e la relativa esecuzione, quindi scegliere l'artefatto nella sezione **Artifacts**. È necessario essere autenticati su GitHub e disporre dell'accesso in lettura al repository.
 
@@ -437,7 +439,7 @@ La compilazione automatica non esegue il processo ETL e non accede al database. 
 
 Il workflow dedicato [Integration Tests – SQL Server 2022](.github/workflows/integration-sql2022.yml) si avvia manualmente da **Actions → Integration Tests – SQL Server 2022 → Run workflow**. Compila l'ETL in Release, installa SQL Server 2022 Express su Windows e applica il DDL del repository a un database temporaneo con compatibilità 160.
 
-Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05 e 9 scenari P0.05-bis. Il workflow li esegue con `-a` e `-a -p`, per un totale di 62 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
+Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05, 9 scenari P0.05-bis e 8 scenari P0.06. Il workflow li esegue con `-a` e `-a -p`, per un totale di 78 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
 
 ### 11.4 Distribuzione
 
@@ -453,7 +455,43 @@ La configurazione operativa è letta da `Configurazione.cs` mediante un file INI
 |---|---|
 | `[LOG]` | `file` |
 | `[AGGIORNAMENTI]` | `percorso`, `prefisso`, `suffisso`, `estensione`, `separatore_csv`, `codifica_csv`, `separatore_terminale_csv`, `riduzione_massima_cardinalita_percentuale` (opzionale) |
-| `[DATABASE]` | `server`, `nome`, `schema`, `utente`, `password` |
+| `[DATABASE]` | `server`, `nome`, `schema`, `autenticazione`. Solo per SQL occorrono anche `utente` e `file_password`. |
+
+### 12.1 Credenziali e cifratura SQL Server (P0.06)
+
+Scegliere una sola delle due configurazioni. Rimuovere la voce `password` dagli INI precedenti e ruotare il segreto se è stato esposto. Una sezione duplicata, una chiave sconosciuta, una password in chiaro o una combinazione ambigua bloccano l'avvio con codice `1`. Non avviene alcun passaggio automatico da un metodo all'altro.
+
+**Autenticazione Windows consigliata**. Assegnare al ruolo `etl_tari_caricamento` l'utente di database associato all'identità Windows che esegue il processo. Per i lanci pianificati conta l'account dell'attività, che può essere diverso da quello dell'operatore.
+
+```ini
+[DATABASE]
+server=sql.example.org
+nome=Ambiente
+schema=tari_utenti_sepi
+autenticazione=windows
+```
+
+**Autenticazione SQL con DPAPI**. Se serve un login SQL, aprire PowerShell sul computer dell'ETL con l'account Windows che lo eseguirà e con il relativo profilo caricato. Predisporre una cartella locale ad accesso limitato. Lo [script](Strumenti/Proteggi-PasswordSql.ps1) richiede la password in modo interattivo e genera un nuovo file cifrato senza sovrascrivere quello esistente.
+
+```powershell
+.\Strumenti\Proteggi-PasswordSql.ps1 -Percorso 'C:\ETL\Segreti\sepi.dpapi'
+```
+
+```ini
+[DATABASE]
+server=sql.example.org
+nome=Ambiente
+schema=tari_utenti_sepi
+autenticazione=sql
+utente=etl_sepi
+file_password=C:\ETL\Segreti\sepi.dpapi
+```
+
+Un percorso relativo viene risolto dalla cartella dell'INI. Il file richiede il profilo che lo ha cifrato con DPAPI `CurrentUser`. Per cambiare identità, macchina o password generare un nuovo file, aggiornare l'INI, verificare la connessione con l'identità di servizio e ritirare il file precedente. Proteggere anche INI, binari e script da modifiche non autorizzate. Chi può eseguire codice con l'identità dell'ETL può accedere al segreto.
+
+Entrambi i metodi richiedono un certificato SQL Server attendibile con un nome corrispondente a `server`. La connessione iniziale e la riconnessione di P0.05-bis usano `Encrypt=True` e `TrustServerCertificate=False`. Il login SQL passa tramite `SqlCredential` separatamente dalla stringa di connessione. In caso di errore verificare nome, validità e catena del certificato, profilo Windows, file protetto e privilegi del login.
+
+### 12.2 Parametri del flusso
 
 Per adeguare il file INI al tracciato SEPi esaminato, aggiungere alla sezione esistente `[AGGIORNAMENTI]`, senza duplicarla:
 
@@ -598,7 +636,7 @@ Use synthetic or properly anonymized data for development, testing, and demonstr
 | Soluzione Visual Studio e progetto C# | Predisposti |
 | Schema SQL Server, tabelle e indici | Definiti negli script DDL |
 | Metadati SQL e documentazione del database | Disponibili |
-| Stored procedure applicative | Script predisposto, procedure da implementare |
+| Sicurezza delle connessioni e privilegi | Autenticazione Windows o SQL con DPAPI, TLS, ruolo dedicato e procedura di preparazione (P0.06) |
 | Configurazione operativa | Lettura INI disponibile; codifica e separatore terminale obbligatori (P0.03-bis); controllo percentuale della cardinalità configurabile |
 | Acquisizione del CSV e validazione del tracciato | Controlli strutturali e protezione dai flussi senza record implementati (P0.03); parser adeguato allo snapshot esaminato (P0.03-bis); tracciato da formalizzare con SEPi |
 | Elaborazione dei record | Da implementare |
@@ -607,7 +645,7 @@ Use synthetic or properly anonymized data for development, testing, and demonstr
 | Errore durante il commit | Verifica del tentativo su una nuova sessione SQL, senza nuovo caricamento (P0.05-bis) |
 | Logging applicativo e codici di uscita | Esito finale e codici di uscita implementati (P0.04, §13.3) |
 | Test automatici | [Parser e cardinalità](Tests/P0.03/) e [propagazione degli esiti](Tests/P0.04/) |
-| Collaudo di integrazione | [P0.04-bis, P0.05 e P0.05-bis](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
+| Collaudo di integrazione | [P0.04-bis, P0.05, P0.05-bis e P0.06](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
 | Collaudo funzionale nell’ambiente operativo | Da effettuare |
 
 ## 18. Technical documentation
@@ -617,7 +655,7 @@ Use synthetic or properly anonymized data for development, testing, and demonstr
 | [Database/README.md](Database/README.md) | Database architecture, installation, and maintenance |
 | [CreazioneSchema.sql](Database/DDL/CreazioneSchema.sql) | Application schema definition |
 | [CreazioneTabelle.sql](Database/DDL/CreazioneTabelle.sql) | Tables, indexes, constraints, and extended properties |
-| [CreazioneStoredProcedure.sql](Database/DDL/CreazioneStoredProcedure.sql) | Initial setup for stored procedures |
+| [CreazioneStoredProcedure.sql](Database/DDL/CreazioneStoredProcedure.sql) | Snapshot preparation procedure and runtime permissions |
 
 The `MS_Description` extended properties document the schema and columns directly in SQL Server.
 

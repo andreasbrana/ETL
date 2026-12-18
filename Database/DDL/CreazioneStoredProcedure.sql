@@ -35,13 +35,42 @@ BEGIN TRY
     -- Avvia una transazione esplicita: se anche una sola istruzione DDL fallisce, tutte le modifiche precedenti vengono annullate.
     BEGIN TRANSACTION;
 
-    -- Esegue la stored procedure
+    -- P0.06. Il solo modulo di preparazione opera come proprietario dello schema.
+    -- Il testo del modulo è fisso. Non riceve nomi di oggetti o istruzioni dal chiamante.
+    EXEC sys.sp_executesql N'
+        CREATE OR ALTER PROCEDURE tari_utenti_sepi.PreparaCaricamento
+        WITH EXECUTE AS OWNER
+        AS
+        BEGIN
+            SET NOCOUNT ON;
+            IF XACT_STATE() <> 1
+                THROW 51003, N''Transazione di caricamento mancante.'', 1;
+
+            DECLARE @risorsa nvarchar(255) = CONCAT(N''ETL.TariUtentiSepi:UTENTI:'',
+                OBJECT_ID(N''tari_utenti_sepi.UTENTI'', N''U''));
+            IF ISNULL(APPLOCK_MODE(N''public'', @risorsa, N''Transaction''), N'''') <> N''Exclusive''
+                THROW 51004, N''Blocco esclusivo di caricamento mancante.'', 1;
+
+            DELETE FROM tari_utenti_sepi.UTENTI WITH (TABLOCKX);
+            DBCC CHECKIDENT (N''tari_utenti_sepi.UTENTI'', RESEED, 0) WITH NO_INFOMSGS;
+        END;';
+
+    -- Il DBA assegna separatamente gli utenti. Nessun login o segreto nello script.
+    IF DATABASE_PRINCIPAL_ID(N'etl_tari_caricamento') IS NULL
+        CREATE ROLE etl_tari_caricamento AUTHORIZATION dbo;
+    IF NOT EXISTS (SELECT 1 FROM sys.database_principals
+        WHERE name = N'etl_tari_caricamento' AND type = 'R' AND is_fixed_role = 0)
+        THROW 51005, N'Nome del ruolo ETL già in uso.', 1;
+
+    GRANT SELECT, INSERT ON OBJECT::tari_utenti_sepi.UTENTI TO etl_tari_caricamento;
+    GRANT SELECT, INSERT ON OBJECT::tari_utenti_sepi.UTENTI_AGGIORNAMENTI TO etl_tari_caricamento;
+    GRANT EXECUTE ON OBJECT::tari_utenti_sepi.PreparaCaricamento TO etl_tari_caricamento;
 
     -- Conferma definitivamente tutte le operazioni eseguite nella transazione
     COMMIT TRANSACTION;
 
     -- Restituisce un messaggio informativo nei log di esecuzione del client
-    PRINT N'Stored procedure create con successo.';
+    PRINT N'Procedura e ruolo di caricamento predisposti.';
 
 -- Chiude il blocco TRY e apre il blocco di gestione degli errori
 END TRY

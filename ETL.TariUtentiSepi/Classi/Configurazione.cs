@@ -44,23 +44,7 @@ namespace ETL.TariUtentiSepi.Classi
         // Hash della struttura della tabella stradario
         // private string _hashStradario;
 
-        // Nome del database
-        private string _nomeDatabase;
-
-        // Schema Tari
-        private string _schemaTari;
-
-        // Schema Stradario
-        // private string _schemaStradario;
-
-        // Server del database
-        private string _serverDatabase;
-
-        // Utente del database
-        private string _utenteDatabase;
-
-        // Password del database
-        private string _passwordDatabase;
+        public AccessoDatabase Accesso { get; private set; }
 
         // Soglia distanza Jaro-Winkler
         // private double _sogliaDistanzaJaroWinkler;
@@ -129,7 +113,7 @@ namespace ETL.TariUtentiSepi.Classi
         // Proprietà schema Tari
         public string SchemaTari
         {
-            get => _schemaTari;
+            get => Accesso.Schema;
         }
 
         // Proprietà schema stradario
@@ -162,12 +146,6 @@ namespace ETL.TariUtentiSepi.Classi
         //    get => _sogliaPunteggioFuzzy;
         //}
 
-        // Proprietà Stringa di connessione al database.
-        public string StringaConnessioneDatabase
-        {
-            get => $"Data Source={_serverDatabase};Initial Catalog={_nomeDatabase};User ID={_utenteDatabase};Password={_passwordDatabase}";
-        }
-
         /// <summary>
         /// Costruttore della classe Configurazione.
         /// </summary>
@@ -186,9 +164,11 @@ namespace ETL.TariUtentiSepi.Classi
             // Prova a leggere i parametri dal file di configurazione
             try
             {
+                Accesso = null;
+                string[] righe = File.ReadAllLines(_nomeFileConfigurazione);
                 #region Nome File Log
                 // Ottiene il nome del file di log
-                _nomeFileLog = OttieneParametro("LOG", "file", out errore);
+                _nomeFileLog = OttieneParametro(righe, "LOG", "file", out errore);
 
                 // Se il nome del file di log è vuoto
                 if (string.IsNullOrWhiteSpace(_nomeFileLog))
@@ -200,7 +180,7 @@ namespace ETL.TariUtentiSepi.Classi
 
                 #region Percorso Files Aggiornamento
                 // Ottiene il percorso dei files di aggiornamento
-                _percorsoFilesAggiornamento = OttieneParametro("AGGIORNAMENTI", "percorso", out errore);
+                _percorsoFilesAggiornamento = OttieneParametro(righe, "AGGIORNAMENTI", "percorso", out errore);
 
                 // Se il percorso dei files di aggiornamento è vuoto
                 if (string.IsNullOrWhiteSpace(_percorsoFilesAggiornamento))
@@ -212,7 +192,7 @@ namespace ETL.TariUtentiSepi.Classi
 
                 #region Prefisso Files Aggiornamento
                 // Ottiene il prefisso dei files di aggiornamento
-                _prefissoFilesAggiornamento = OttieneParametro("AGGIORNAMENTI", "prefisso", out errore);
+                _prefissoFilesAggiornamento = OttieneParametro(righe, "AGGIORNAMENTI", "prefisso", out errore);
 
                 // Se il prefisso dei files di aggiornamento è vuoto
                 if (string.IsNullOrWhiteSpace(_prefissoFilesAggiornamento))
@@ -224,7 +204,7 @@ namespace ETL.TariUtentiSepi.Classi
 
                 #region Suffisso Files Aggiornamento
                 // Ottiene il suffisso dei files di aggiornamento
-                _suffissoFilesAggiornamento = OttieneParametro("AGGIORNAMENTI", "suffisso", out errore);
+                _suffissoFilesAggiornamento = OttieneParametro(righe, "AGGIORNAMENTI", "suffisso", out errore);
 
                 // Se il suffisso dei files di aggiornamento è vuoto
                 if (string.IsNullOrWhiteSpace(_suffissoFilesAggiornamento))
@@ -236,7 +216,7 @@ namespace ETL.TariUtentiSepi.Classi
 
                 #region Estensione Files Aggiornamento
                 // Ottiene l'estensione dei files di aggiornamento
-                _estensioneFilesAggiornamento = OttieneParametro("AGGIORNAMENTI", "estensione", out errore);
+                _estensioneFilesAggiornamento = OttieneParametro(righe, "AGGIORNAMENTI", "estensione", out errore);
 
                 // Se l'estensione dei files di aggiornamento è vuoto
                 if (string.IsNullOrWhiteSpace(_estensioneFilesAggiornamento))
@@ -248,7 +228,7 @@ namespace ETL.TariUtentiSepi.Classi
 
                 #region Separatore CSV Files Aggiornamento
                 // Ottiene il separatore delle colonne dei files CSV di aggiornamento
-                _separatoreCsv = OttieneParametro("AGGIORNAMENTI", "separatore_csv", out errore);
+                _separatoreCsv = OttieneParametro(righe, "AGGIORNAMENTI", "separatore_csv", out errore);
 
                 // Se il separatore delle colonne dei files CSV di aggiornamento è vuoto
                 if (string.IsNullOrWhiteSpace(_separatoreCsv))
@@ -267,7 +247,7 @@ namespace ETL.TariUtentiSepi.Classi
                 #endregion
 
                 #region Formato esplicito del CSV (P0.03-bis)
-                string codifica = OttieneParametro("AGGIORNAMENTI", "codifica_csv", out errore);
+                string codifica = OttieneParametro(righe, "AGGIORNAMENTI", "codifica_csv", out errore);
                 if (errore != null)
                     return false;
 
@@ -277,7 +257,7 @@ namespace ETL.TariUtentiSepi.Classi
                     return false;
                 }
 
-                string terminale = OttieneParametro("AGGIORNAMENTI", "separatore_terminale_csv", out errore);
+                string terminale = OttieneParametro(righe, "AGGIORNAMENTI", "separatore_terminale_csv", out errore);
                 if (errore != null)
                     return false;
 
@@ -289,7 +269,7 @@ namespace ETL.TariUtentiSepi.Classi
                 #endregion
 
                 #region Riduzione massima della cardinalità
-                string soglia = OttieneParametro("AGGIORNAMENTI",
+                string soglia = OttieneParametro(righe, "AGGIORNAMENTI",
                     "riduzione_massima_cardinalita_percentuale", out errore, obbligatorio: false);
 
                 // Un errore di lettura non deve essere scambiato per un parametro assente.
@@ -303,165 +283,7 @@ namespace ETL.TariUtentiSepi.Classi
                 }
                 #endregion
 
-                #region Server Database
-                // Ottiene il server del database
-                _serverDatabase = OttieneParametro("DATABASE", "server", out errore);
-
-                // Se il server del database è vuoto
-                if (string.IsNullOrWhiteSpace(_serverDatabase))
-                {
-                    // Restituisce un esito negativo
-                    return false;
-                }
-                #endregion
-
-                #region Nome Database
-                // Ottiene il nome del database
-                _nomeDatabase = OttieneParametro("DATABASE", "nome", out errore);
-
-                // Se il server del database è vuoto
-                if (string.IsNullOrWhiteSpace(_nomeDatabase))
-                {
-                    // Restituisce un esito negativo
-                    return false;
-                }
-                #endregion
-
-                #region Schema Tari
-                // Ottiene lo schema del database Tari
-                _schemaTari = OttieneParametro("DATABASE", "schema", out errore);
-
-                // Se lo schema del database Tari è vuoto
-                if (string.IsNullOrWhiteSpace(_schemaTari))
-                {
-                    // Restituisce un esito negativo
-                    return false;
-                }
-                #endregion
-
-                //#region Schema Stradario
-                //// Ottiene lo schema del database della tabella stradario
-                //_schemaStradario = OttieneParametro("DATABASE", "schema_stradario", out errore);
-
-                //// Se lo schema del database della tabella stradario è vuoto
-                //if (string.IsNullOrWhiteSpace(_schemaStradario))
-                //{
-                //    // Restituisce un esito negativo
-                //    return false;
-                //}
-                //#endregion
-
-                //#region Hash Tari
-                //// Ottiene l'hash della struttura delle tabelle Tari
-                //_hashTari = OttieneParametro("DATABASE", "hash_tari", out errore);
-
-                //// Se l'hash della struttura delle tabelle Tari è vuoto
-                //if (string.IsNullOrWhiteSpace(_hashTari))
-                //{
-                //    // Restituisce un esito negativo
-                //    return false;
-                //}
-                //#endregion
-
-                //#region Hash Stradario
-                //// Ottiene l'hash della struttura della tabella stradario
-                //_hashStradario = OttieneParametro("DATABASE", "hash_stradario", out errore);
-
-                //// Se l'hash della struttura della tabella stradario è vuoto
-                //if (string.IsNullOrWhiteSpace(_hashStradario))
-                //{
-                //    // Restituisce un esito negativo
-                //    return false;
-                //}
-                //#endregion
-
-                #region Utente Database
-                // Ottiene l'utente del database
-                _utenteDatabase = OttieneParametro("DATABASE", "utente", out errore);
-
-                // Se l'utente del database è vuoto
-                if (string.IsNullOrWhiteSpace(_utenteDatabase))
-                {
-                    // Restituisce un esito negativo
-                    return false;
-                }
-                #endregion
-
-                #region Password Database
-                // Ottiene la password del database
-                _passwordDatabase = OttieneParametro("DATABASE", "password", out errore);
-
-                // Se la password del database è vuota
-                if (string.IsNullOrWhiteSpace(_passwordDatabase))
-                {
-                    // Restituisce un esito negativo
-                    return false;
-                }
-                #endregion
-
-                //#region Soglia Distanza Jaro-Winkler
-                //// Ottiene la soglia della distanza Jaro-Winkler
-                //string sogliaDistanzaJaroWinkler = OttieneParametro("NORMALIZZAZIONE", "Jaro-Winkler", out errore);
-
-                //// Se la soglia della distanza Jaro-Winkler è vuota
-                //if (string.IsNullOrWhiteSpace(sogliaDistanzaJaroWinkler))
-                //{
-                //    // Restituisce un esito negativo
-                //    return false;
-                //}
-
-                //// Se la soglia della distanza Jaro-Winkler non è un numero decimale
-                //if (!double.TryParse(sogliaDistanzaJaroWinkler, NumberStyles.Any, CultureInfo.InvariantCulture, out _sogliaDistanzaJaroWinkler))
-                //{
-                //    // Imposta il messaggio di errore
-                //    errore = "Parametro di configurazione \"NORMALIZZAZIONE-Jaro-Winkler\" non corretto.";
-
-                //    // Restituisce un esito negativo
-                //    return false;
-                //}
-
-                //// Se la soglia della distanza Jaro-Winkler non è compresa tra 0 e 1
-                //if (!(_sogliaDistanzaJaroWinkler > 0 && _sogliaDistanzaJaroWinkler < 1))
-                //{
-                //    // Imposta il messaggio di errore
-                //    errore = "Parametro di configurazione \"NORMALIZZAZIONE-Jaro-Winkler\" non corretto.";
-
-                //    // Restituisce un esito negativo
-                //    return false;
-                //}
-                //#endregion
-
-                //#region Soglia Punteggio Fuzzy
-                //// Ottiene la soglia del punteggio Fuzzy
-                //string sogliaPunteggioFuzzy = OttieneParametro("NORMALIZZAZIONE", "Fuzzy", out errore);
-
-                //// Se la soglia del punteggio Fuzzy è vuota
-                //if (string.IsNullOrWhiteSpace(sogliaPunteggioFuzzy))
-                //{
-                //    // Restituisce un esito negativo
-                //    return false;
-                //}
-
-                //// Se la soglia del punteggio Fuzzy non è un numero intero
-                //if (!int.TryParse(sogliaPunteggioFuzzy, NumberStyles.Any, CultureInfo.InvariantCulture, out _sogliaPunteggioFuzzy))
-                //{
-                //    // Imposta il messaggio di errore
-                //    errore = "Parametro di configurazione \"NORMALIZZAZIONE-Fuzzy\" non corretto.";
-
-                //    // Restituisce un esito negativo
-                //    return false;
-                //}
-
-                //// Se la soglia del punteggio Fuzzy non è compresa tra 0 e 100
-                //if (!(_sogliaPunteggioFuzzy > 0 && _sogliaPunteggioFuzzy < 100))
-                //{
-                //    // Imposta il messaggio di errore
-                //    errore = "Parametro di configurazione \"NORMALIZZAZIONE-Fuzzy\" non corretto.";
-
-                //    // Restituisce un esito negativo
-                //    return false;
-                //}
-                //#endregion
+                Accesso = AccessoDatabase.Legge(righe, _nomeFileConfigurazione);
 
                 // Imposta come messaggio di errore una stringa vuota
                 errore = string.Empty;
@@ -469,7 +291,11 @@ namespace ETL.TariUtentiSepi.Classi
                 // Restituisce un esito positivo
                 return true;
             }
-            // Se si verifica un'eccezione
+            catch (ErroreProcedura causa)
+            {
+                errore = causa.Message;
+                return false;
+            }
             catch (Exception eccezione)
             {
                 // Imposta il messaggio di errore
@@ -506,10 +332,9 @@ namespace ETL.TariUtentiSepi.Classi
         /// <param name="parametro">Parametro il cui valore deve essere restituito</param>
         /// <param name="errore">Messaggio di errore</param>
         /// <returns>Una stringa nulla se il parametro non esiste, una stringa vuota se il parametro esiste ma è vuoto</returns>
-        private string OttieneParametro(string sezione, string parametro, out string errore, bool obbligatorio = true)
+        private static string OttieneParametro(string[] righe, string sezione, string parametro, out string errore, bool obbligatorio = true)
         {
             // Dichiara le variabili locali
-            string[] arrRfc; // righe del file configurazione
             bool bolSzn;     // flag di sezione trovata
             int intPcu;      // posizione carattere uguale "="
             string strPrc;   // parametro corrente
@@ -528,14 +353,11 @@ namespace ETL.TariUtentiSepi.Classi
                 // Inizializza il messaggio di avviso a null
                 errore = null;
 
-                // Ottiene le righe del file di configurazione e le assegna alla variabile array "arrRfc"
-                arrRfc = File.ReadAllLines(_nomeFileConfigurazione);
-
                 // Imposta inizialmente che la sezione da cercare non è presente
                 bolSzn = false;
 
                 // Itera attraverso ogni riga del file di configurazione
-                foreach (string strRfc in arrRfc)
+                foreach (string strRfc in righe)
                 {
                     // Elimina eventuali spazi sia all'inizio che alla fine dalla riga corrente
                     strRgc = strRfc.Trim();
