@@ -220,6 +220,23 @@ La prima consultazione del registro evita di leggere un CSV già acquisito. Dura
 
 L'attesa per il blocco applicativo è di **10 secondi**. Alla scadenza la procedura termina con codice `1`. Prima di riprovare, verificare l'esito dell'altra esecuzione. Il limite riguarda solo l'acquisizione del blocco. Le letture ordinarie di `UTENTI` possono attendere durante la sostituzione. La riconciliazione controlla i conteggi e la registrazione del lotto. Non confronta ogni singolo valore del CSV con le colonne SQL.
 
+#### P0.05-bis – Gestione dell'incertezza dell'esito del commit
+
+Ogni tentativo di pubblicazione riceve un identificativo `id_esecuzione` (GUID). L'ETL lo registra e lo verifica insieme al lotto e alla cardinalità nella stessa transazione. Due processi possono avere la stessa data e lo stesso numero di righe, ma identificativi diversi.
+
+In caso di errore durante la conferma della scrittura, l'ETL rilascia la transazione originale e tenta una sola riconnessione su una nuova sessione SQL. Riacquisisce il blocco di P0.05, legge il registro e conta le righe di `UTENTI` in una transazione di sola lettura. Confronta il tentativo con la sua registrazione e le righe correnti con il lotto di data più recente. Questo evita di attribuire al tentativo uno snapshot pubblicato nel frattempo da un altro processo.
+
+**La perdita della risposta al commit restituisce sempre il codice `1`**. Cercare nel log `FALLIMENTO PROCEDURA`, il lotto e `esecuzione=`. L'ETL non ripete automaticamente la scrittura.
+
+| Esito nel log | Azione |
+|---|---|
+| Commit confermato dopo la riconnessione | Il tentativo è registrato e i conteggi sono coerenti. Non ripetere il lotto, anche se nel frattempo è stato superato. |
+| Lotto assente, ripetizione consentita | La verifica non ha trovato il lotto e lo stato delle tabelle è coerente. Si può rilanciare la normale procedura sullo stesso file. |
+| Lotto assente e superato | È già disponibile un lotto più recente. Non ripetere quello precedente. |
+| Esito incerto | Sospendere i tentativi sul lotto e verificare manualmente identificativo, cardinalità, ultimo lotto e contenuto di `UTENTI` (§15). La sola data del lotto non identifica chi lo ha pubblicato. |
+
+Il tentativo di riconnessione prevede un timeout di 5 secondi, l'attesa del blocco di 10 secondi e il comando di verifica di 15 secondi. Errori di connessione, blocco o lettura producono un esito incerto. Gli errori prima dell'invio del commit seguono il percorso di rollback di P0.05.
+
 ### 6.4 Diagramma di flusso obiettivo
 
 ```mermaid
@@ -253,7 +270,10 @@ flowchart TD
     Q -- No --> R
     Q -- Sì --> S[Commit]
     R --> X
-    S --> F
+    S --> S1{Conferma ricevuta?}
+    S1 -- Sì --> F
+    S1 -- No --> S2[Nuova sessione e verifica del tentativo]
+    S2 --> X
     F --> T([Uscita 0])
     X --> U([Uscita 1])
 ```
@@ -285,6 +305,7 @@ La chiave primaria identifica il record nel database di destinazione.
 | `aggiornamento` | Identificativo univoco del lotto |
 | `cardinalita` | Numero di righe verificate in `UTENTI` al caricamento del lotto |
 | `data_ora` | Data e ora di registrazione dell'aggiornamento |
+| `id_esecuzione` | GUID del tentativo di pubblicazione, nullo per i lotti precedenti a P0.05-bis |
 
 ### 7.3 Regole di confronto dei dati testuali
 
@@ -320,6 +341,8 @@ ETL.TariUtentiSepi/
 │   │   ├── CreazioneSchema.sql
 │   │   ├── CreazioneTabelle.sql
 │   │   └── CreazioneStoredProcedure.sql
+│   ├── Migrazioni/
+│   │   └── P0.05-bis.sql
 │   └── README.md
 ├── ETL.TariUtentiSepi/
 │   ├── Properties/
@@ -388,6 +411,8 @@ Per la prima installazione, selezionare il database di destinazione in SSMS e se
 | 2 | [CreazioneTabelle.sql](Database/DDL/CreazioneTabelle.sql) |
 | 3 | [CreazioneStoredProcedure.sql](Database/DDL/CreazioneStoredProcedure.sql) — verifica le dipendenze, ma non crea ancora procedure |
 
+Per aggiornare un database già installato, eseguire la [migrazione P0.05-bis](Database/Migrazioni/P0.05-bis.sql) prima di avviare il nuovo eseguibile. La [procedura di aggiornamento](Database/README.md#76-aggiornamento-p005-bis) conserva lo storico. Le nuove installazioni includono già la colonna.
+
 ### 11.3 Compilazione
 
 Aprire `ETL.TariUtentiSepi.slnx` in Visual Studio e selezionare `Debug` per sviluppo e collaudo oppure `Release` per la distribuzione.
@@ -412,7 +437,7 @@ La compilazione automatica non esegue il processo ETL e non accede al database. 
 
 Il workflow dedicato [Integration Tests – SQL Server 2022](.github/workflows/integration-sql2022.yml) si avvia manualmente da **Actions → Integration Tests – SQL Server 2022 → Run workflow**. Compila l'ETL in Release, installa SQL Server 2022 Express su Windows e applica il DDL del repository a un database temporaneo con compatibilità 160.
 
-Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base e 10 scenari P0.05. Il workflow li esegue con `-a` e `-a -p`, per un totale di 44 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
+Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05 e 9 scenari P0.05-bis. Il workflow li esegue con `-a` e `-a -p`, per un totale di 62 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
 
 ### 11.4 Distribuzione
 
@@ -475,18 +500,18 @@ exit $LASTEXITCODE
 
 Use a dedicated service account with limited permissions, manage concurrent runs, check the outcome of each run, and log events and anomalies.
 
-### 13.3 Exit codes (P0.04 and P0.05)
+### 13.3 Exit codes (P0.04 through P0.05-bis)
 
 | Exit code | Outcome |
 |---:|---|
-| `0` | New snapshot committed, or latest batch already recorded with no changes. The help command `-?` also returns `0`. |
+| `0` | New snapshot committed and acknowledged, or latest batch already recorded with no changes. The help command `-?` also returns `0`. |
 | `1` | Invalid arguments or configuration, unavailable log or database, inaccessible input directory, or no valid batch file. |
 | `1` | Batch lookup, CSV reading or validation, record count check, data loading, transaction or cleanup failed. |
 | `1` | Failed to acquire the application lock, unrecorded batch older than a published batch, or row count or registry mismatch. |
 
 The ETL checks the most recent valid file name matching the configured prefix, an eight-digit `yyyyMMdd` date, suffix and extension. If that batch is already in `UTENTI_AGGIORNAMENTI`, it skips older files. If the initial registry query fails, it stops before reading the CSV or replacing data. A batch that another process commits during CSV validation also returns `0` without further writes.
 
-A successful run ends with `CONCLUSIONE PROCEDURA`. On failure, check standard error and the log, when available, for `FALLIMENTO PROCEDURA`. A failure after a confirmed commit, such as a log write error, returns `1` and reports the committed batch. If the transaction outcome is uncertain, check both tables before retrying.
+A successful run ends with `CONCLUSIONE PROCEDURA`. On failure, check standard error and the log, when available, for `FALLIMENTO PROCEDURA`. A failure after a confirmed commit, such as a log write error, returns `1` and reports the committed batch. If the commit acknowledgement is lost, the ETL returns `1` even when a fresh SQL session confirms publication. Check the recovery message and attempt ID before retrying (§6.3).
 
 ## 14. Error handling and data integrity
 
@@ -511,22 +536,22 @@ The ETL process must publish the data and register the batch in a single atomic 
 
 ## 15. Tracking updates
 
-The `UTENTI_AGGIORNAMENTI` table can store the ID, record count, and timestamp of each batch. You can run the following queries once the tables have been created.
+The `UTENTI_AGGIORNAMENTI` table stores the batch date, row count, timestamp and attempt ID. You can run the following queries once the tables have been created.
 
 ### 15.1 Update history
 
 ```sql
-SELECT aggiornamento, cardinalita, data_ora
+SELECT aggiornamento, cardinalita, data_ora, id_esecuzione
 FROM tari_utenti_sepi.UTENTI_AGGIORNAMENTI
 ORDER BY data_ora DESC, aggiornamento DESC;
 ```
 
-### 15.2 Most recent recorded update
+### 15.2 Latest batch by file date
 
 ```sql
-SELECT TOP (1) aggiornamento, cardinalita, data_ora
+SELECT TOP (1) aggiornamento, cardinalita, data_ora, id_esecuzione
 FROM tari_utenti_sepi.UTENTI_AGGIORNAMENTI
-ORDER BY data_ora DESC, aggiornamento DESC;
+ORDER BY aggiornamento DESC;
 ```
 
 ### 15.3 Row count in the `UTENTI` table
@@ -579,9 +604,10 @@ Use synthetic or properly anonymized data for development, testing, and demonstr
 | Elaborazione dei record | Da implementare |
 | Caricamento e gestione delle transazioni | Blocco esclusivo, verifica del lotto e rollback (P0.05, §6.3) |
 | Registrazione degli aggiornamenti | Riconciliazione di CSV, tabella e registro prima del commit (P0.05) |
+| Errore durante il commit | Verifica del tentativo su una nuova sessione SQL, senza nuovo caricamento (P0.05-bis) |
 | Logging applicativo e codici di uscita | Esito finale e codici di uscita implementati (P0.04, §13.3) |
 | Test automatici | [Parser e cardinalità](Tests/P0.03/) e [propagazione degli esiti](Tests/P0.04/) |
-| Collaudo di integrazione | [P0.04-bis e P0.05](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
+| Collaudo di integrazione | [P0.04-bis, P0.05 e P0.05-bis](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
 | Collaudo funzionale nell’ambiente operativo | Da effettuare |
 
 ## 18. Technical documentation

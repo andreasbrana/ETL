@@ -85,14 +85,18 @@ namespace ETL.TariUtentiSepi.Classi
             long presenti, (string Lotto, int? Righe) ultimo, (bool Presente, Guid? Id, int? Righe) registro)
         {
             const string incerto = "esito incerto, verificare manualmente prima di riprovare";
-            if (ultimo.Lotto == null ? presenti != 0 : presenti <= 0 || ultimo.Righe != presenti)
+            bool snapshotCoerente = ultimo.Lotto == null
+                ? presenti == 0
+                : presenti > 0 && ultimo.Righe == presenti;
+            if (!snapshotCoerente)
                 return $"{incerto} - UTENTI e registro incoerenti";
 
-            if (registro.Presente && string.CompareOrdinal(ultimo.Lotto, tentativo.Lotto) < 0 ||
-                !registro.Presente && ultimo.Lotto == tentativo.Lotto)
+            int confronto = string.CompareOrdinal(ultimo.Lotto, tentativo.Lotto);
+            if ((confronto < 0 && registro.Presente) ||
+                (confronto == 0 && (!registro.Presente || registro.Righe != ultimo.Righe)))
                 return $"{incerto} - registro incoerente";
 
-            bool superato = string.CompareOrdinal(ultimo.Lotto, tentativo.Lotto) > 0;
+            bool superato = confronto > 0;
             if (!registro.Presente)
                 return superato
                     ? "lotto assente e superato da un lotto successivo, non ripetere"

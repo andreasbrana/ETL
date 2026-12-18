@@ -120,6 +120,7 @@ namespace ETL.TariUtentiSepi.Tests
             TextWriter uscita = Console.Out, errori = Console.Error;
             using StringWriter console = new();
             int codice;
+            const string dettaglioRiservato = "DETTAGLIO_DI_PROVA_RISERVATO";
             int tentativi = 0;
             Exception erroreProva = null;
             void Conferma(SqlTransaction t)
@@ -138,7 +139,7 @@ namespace ETL.TariUtentiSepi.Tests
                     erroreProva = errore;
                     throw;
                 }
-                throw new IOException(_db.Password);
+                throw new IOException(dettaglioRiservato);
             }
             try
             {
@@ -161,6 +162,8 @@ namespace ETL.TariUtentiSepi.Tests
             foreach (string testo in new[] { log, console.ToString() })
             {
                 VerificaEsito(testo, 1);
+                if (testo.Contains(dettaglioRiservato))
+                    throw new InvalidDataException("Dettaglio riservato nella diagnostica.");
                 if (!testo.Contains("errore al commit del lotto " + lotto) || !testo.Contains(messaggio) ||
                     testo.Contains("FINE AGGIORNAMENTO") || testo.Contains("Rollback non riuscito"))
                     throw new InvalidDataException("Diagnostica commit inattesa. Ultimo evento: " + UltimoEvento(log));

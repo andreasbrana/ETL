@@ -15,7 +15,7 @@ Le implementazioni di prova di `IDatabase` e `IUtenze` simulano l'accesso a SQL 
 
 ## Collaudo su Windows con SQL Server isolato
 
-Il [collaudo automatizzato P0.04-bis](../P0.04-bis/) copre gli scenari seguenti, salvo la perdita di connessione durante il commit, che rimane una prova separata.
+Il [collaudo automatizzato P0.04-bis](../P0.04-bis/) comprende le prove di disconnessione di P0.05-bis. I test locali controllano anche la decisione da prendere in base a lotto, identificativo, cardinalità e presenza di snapshot successivi.
 
 Usare esclusivamente dati sintetici e una configurazione di collaudo. Eseguire l'applicazione con `-a` e `-a -p`, leggere subito `$LASTEXITCODE` in PowerShell e confrontare log e contenuto di entrambe le tabelle prima e dopo ciascuna prova.
 
@@ -26,4 +26,4 @@ Usare esclusivamente dati sintetici e una configurazione di collaudo. Eseguire l
 | File assente, CSV non conforme o riduzione oltre soglia | 1 | Nessun nuovo lotto e snapshot precedente invariato |
 | Lettura del registro negata | 1 | Nessun tentativo di caricamento |
 | Errore di copia o di inserimento nel registro | 1 | Verificare il rollback di entrambe le operazioni |
-| Connessione interrotta durante il commit | 1 | Accertare lo stato effettivo delle tabelle prima di riprovare |
+| Connessione interrotta durante il commit | 1 | Verificare il riscontro dopo la riconnessione. Riprovare solo se il lotto risulta assente e ripetibile |
