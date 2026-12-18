@@ -30,7 +30,7 @@ ETL process to acquire, process, and update TARI (waste tax) user records from S
 11. [Installazione](#11-installazione)
 12. [Configurazione](#12-configurazione)
 13. [Running the ETL process](#13-running-the-etl-process)
-14. [Gestione degli errori e integrità dei dati](#14-gestione-degli-errori-e-integrità-dei-dati)
+14. [Error handling and data integrity](#14-error-handling-and-data-integrity)
 15. [Tracking updates](#15-tracking-updates)
 16. [Security and personal data protection](#16-security-and-personal-data-protection)
 17. [Stato di sviluppo](#17-stato-di-sviluppo)
@@ -455,25 +455,25 @@ Once data loading has been implemented and tested, you can use Windows *Task Sch
 
 Use a dedicated service account with limited permissions, manage concurrent runs, check the outcome of each run, and log events and anomalies.
 
-## 14. Gestione degli errori e integrità dei dati
+## 14. Error handling and data integrity
 
-### 14.1 Principali categorie di errore
+### 14.1 Main error categories
 
-| Categoria | Esempi |
+| Category | Examples |
 |---|---|
-| Configurazione | Parametri mancanti o non validi |
-| File system | File assente, non accessibile o incompleto |
-| Formato | Tracciato CSV non conforme |
-| Validazione | Valori incompatibili o troppo lunghi |
-| Connessione | Database non raggiungibile |
-| Autorizzazione | Permessi insufficienti |
-| Caricamento | Errore di inserimento dei record |
-| Integrità | Cardinalità incoerente o lotto duplicato |
-| Transazione | Impossibilità di confermare le operazioni |
+| Configuration | Missing or invalid parameters |
+| File system | Missing, inaccessible, or incomplete file |
+| Format | CSV file does not match the expected layout |
+| Validation | Incompatible values or values that exceed the maximum length |
+| Connection | Database unreachable |
+| Authorization | Insufficient permissions |
+| Data loading | Failed to insert records |
+| Integrity | Record count mismatch or duplicate batch |
+| Transaction | Failed to commit the transaction |
 
-### 14.2 Integrità transazionale
+### 14.2 Transactional integrity
 
-La procedura dovrà pubblicare i dati e registrare il lotto in modo atomico. In caso di errore dovrà annullare le operazioni incomplete, conservare l'ultimo insieme di dati valido e consentire un nuovo tentativo. Il controllo dei lotti dovrà impedire acquisizioni duplicate anche in caso di esecuzioni concorrenti.
+The ETL process must publish the data and register the batch in a single atomic transaction. If an error occurs, the process must roll back incomplete operations, preserve the last valid dataset, and allow a retry. Batch checks must prevent the same batch from being imported more than once, even when multiple runs overlap.
 
 ## 15. Tracking updates
 
