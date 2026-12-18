@@ -113,7 +113,11 @@ namespace ETL.TariUtentiSepi.Tests
             string caso = stessoLotto ? "Due processi sullo stesso lotto" : "Due processi su date diverse";
             Console.WriteLine($"[TEST] {_argomenti} - {caso}");
             File.Delete(Log);
-            PreparaCsv(stessoLotto ? "20261205" : "20261207", Csv("E", 4));
+            // Il lotto del 07 supera il limite di 10.000 righe di un singolo batch.
+            if (stessoLotto)
+                PreparaCsv("20261205", Csv("E", 4));
+            else
+                PreparaCsv("20261207", Csv("G", 10001));
             Task<(int Codice, string Testo)> primo = null, secondo = null;
             BloccaPubblicazione();
             try
@@ -122,7 +126,7 @@ namespace ETL.TariUtentiSepi.Tests
                 AttendeProcessi(1);
                 // Il primo processo ha già chiuso il file e validato il suo snapshot.
                 if (!stessoLotto)
-                    PreparaCsv("20261206", Csv("F", 4));
+                    PreparaCsv("20261206", Csv("F", 5));
                 secondo = Task.Run(EsegueProcesso);
                 AttendeProcessi(2);
             }
@@ -156,9 +160,10 @@ namespace ETL.TariUtentiSepi.Tests
                 bool precedenteImportato = b.Codice == 0 && b.Testo.Contains("aggiornamento importato - 20261206");
                 bool precedenteSuperato = b.Codice == 1 && b.Testo.Contains("lotto 20261206 superato");
                 if (a.Codice != 0 || !a.Testo.Contains("aggiornamento importato - 20261207") ||
+                    !log.Contains("FINE AGGIORNAMENTO - 20261207 - righe riconciliate=10001") ||
                     !(precedenteImportato || precedenteSuperato))
                     throw new InvalidDataException("Esito errato per i lotti concorrenti.");
-                _db.VerificaCaricamento("20261207", "E", 4, precedenteImportato ? 7 : 6);
+                _db.VerificaCaricamento("20261207", "G", 10001, precedenteImportato ? 7 : 6);
             }
             Superato(caso, a.Codice, b.Codice);
         }
