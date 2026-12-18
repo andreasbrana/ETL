@@ -29,7 +29,7 @@ ETL process to acquire, process, and update TARI (waste tax) user records from S
 10. [Requisiti di sistema](#10-requisiti-di-sistema)
 11. [Installazione](#11-installazione)
 12. [Configurazione](#12-configurazione)
-13. [Esecuzione della procedura](#13-esecuzione-della-procedura)
+13. [Running the ETL process](#13-running-the-etl-process)
 14. [Gestione degli errori e integrità dei dati](#14-gestione-degli-errori-e-integrità-dei-dati)
 15. [Tracking updates](#15-tracking-updates)
 16. [Security and personal data protection](#16-security-and-personal-data-protection)
@@ -437,9 +437,9 @@ Il valore 10 è esclusivamente esemplificativo: non è un valore predefinito. Il
 > [!IMPORTANT]
 > Gestire separatamente le configurazioni di sviluppo, collaudo e produzione. Escludere dal repository le credenziali e le informazioni riservate.
 
-## 13. Esecuzione della procedura
+## 13. Running the ETL process
 
-### 13.1 Esecuzione manuale
+### 13.1 Manual execution
 
 Dalla cartella di compilazione, avviare l'applicazione console in PowerShell.
 
@@ -449,11 +449,11 @@ Dalla cartella di compilazione, avviare l'applicazione console in PowerShell.
 
 Il metodo `Main` avvia la procedura e ne registra le anomalie. La propagazione sistematica degli esiti al codice di uscita del processo è oggetto dell'intervento P0.04; un exit code 0 non costituisce ancora una prova del corretto caricamento.
 
-### 13.2 Esecuzione pianificata
+### 13.2 Scheduled execution
 
-Una volta implementato e collaudato il caricamento, sarà possibile pianificare l'esecuzione mediante l'Utilità di pianificazione di Windows (*Task Scheduler*) o gli strumenti di orchestrazione dell'Ente, in base alla disponibilità dei flussi SEPi.
+Once data loading has been implemented and tested, you can use Windows *Task Scheduler* or the Municipality’s orchestration tools to schedule runs based on the availability of SEPi data feeds.
 
-Prevedere un'identità di servizio dedicata con permessi limitati, la gestione delle esecuzioni concorrenti, la verifica degli esiti e la registrazione degli eventi e delle anomalie.
+Use a dedicated service account with limited permissions, manage concurrent runs, check the outcome of each run, and log events and anomalies.
 
 ## 14. Gestione degli errori e integrità dei dati
 
