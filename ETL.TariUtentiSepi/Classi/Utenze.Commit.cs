@@ -21,13 +21,14 @@ namespace ETL.TariUtentiSepi.Classi
         // La verifica non ripete mai il caricamento né il commit.
         private ErroreProcedura DiagnosticaCommit(Guid esecuzione, int attese, Exception errore)
         {
-            string contesto = $"errore al commit del lotto {_aggiornamento}, esecuzione={esecuzione:D} " +
+            string contesto = $"errore al commit del lotto {_aggiornamento} " +
                 $"({ErroreProcedura.Descrive(errore)})";
             try
             {
                 _database.Connessione.Close();
-                string esito = RileggePubblicazione(esecuzione, attese);
-                return new ErroreProcedura($"{contesto} - {esito}", errore);
+                var esito = RileggePubblicazione(esecuzione, attese);
+                _esecuzione.Caricate = esito.Caricate;
+                return new ErroreProcedura($"{contesto} - {esito.Messaggio}", errore);
             }
             catch (Exception verifica)
             {
@@ -38,7 +39,7 @@ namespace ETL.TariUtentiSepi.Classi
             }
         }
 
-        private string RileggePubblicazione(Guid esecuzione, int attese)
+        private (string Messaggio, int? Caricate) RileggePubblicazione(Guid esecuzione, int attese)
         {
             using SqlConnection connessione = _database.Configurazione.Accesso.ApreConnessione(timeout: 5);
             using SqlTransaction verifica = connessione.BeginTransaction(IsolationLevel.Serializable);
@@ -54,7 +55,7 @@ namespace ETL.TariUtentiSepi.Classi
                             LEFT JOIN {Registro} lotto ON lotto.aggiornamento = @lotto";
             using SqlCommand comando = new(sql, connessione, verifica) { CommandTimeout = 15 };
             comando.Parameters.Add("@lotto", SqlDbType.Char, 8).Value = _aggiornamento;
-            string esito;
+            (string Messaggio, int? Caricate) esito;
             using (SqlDataReader riga = comando.ExecuteReader())
             {
                 if (!riga.Read())
@@ -72,7 +73,7 @@ namespace ETL.TariUtentiSepi.Classi
             return esito;
         }
 
-        internal static string ValutaPubblicazione((string Lotto, Guid Id, int Attese) tentativo,
+        internal static (string Messaggio, int? Caricate) ValutaPubblicazione((string Lotto, Guid Id, int Attese) tentativo,
             long presenti, (string Lotto, int? Righe) ultimo, (bool Presente, Guid? Id, int? Righe) registro)
         {
             const string incerto = "esito incerto, verificare manualmente prima di riprovare";
@@ -80,25 +81,25 @@ namespace ETL.TariUtentiSepi.Classi
                 ? presenti == 0
                 : presenti > 0 && ultimo.Righe == presenti;
             if (!snapshotCoerente)
-                return $"{incerto} - UTENTI e registro incoerenti";
+                return ($"{incerto} - UTENTI e registro incoerenti", null);
 
             int confronto = string.CompareOrdinal(ultimo.Lotto, tentativo.Lotto);
             if ((confronto < 0 && registro.Presente) ||
                 (confronto == 0 && (!registro.Presente || registro.Righe != ultimo.Righe)))
-                return $"{incerto} - registro incoerente";
+                return ($"{incerto} - registro incoerente", null);
 
             bool superato = confronto > 0;
             if (!registro.Presente)
                 return superato
-                    ? "lotto assente e superato da un lotto successivo, non ripetere"
-                    : "lotto assente dopo la riconnessione, ripetizione consentita";
+                    ? ("lotto assente e superato da un lotto successivo, non ripetere", 0)
+                    : ("lotto assente dopo la riconnessione, ripetizione consentita", 0);
 
             if (registro.Id != tentativo.Id || registro.Righe != tentativo.Attese)
-                return $"{incerto} - identificativo o cardinalità del lotto non corrispondenti";
+                return ($"{incerto} - identificativo o cardinalità del lotto non corrispondenti", null);
 
             return superato
-                ? "commit confermato dopo la riconnessione, snapshot già superato, non ripetere"
-                : $"commit confermato dopo la riconnessione, righe riconciliate={tentativo.Attese}, non ripetere";
+                ? ("commit confermato dopo la riconnessione, snapshot già superato, non ripetere", tentativo.Attese)
+                : ($"commit confermato dopo la riconnessione, righe riconciliate={tentativo.Attese}, non ripetere", tentativo.Attese);
         }
     }
 }

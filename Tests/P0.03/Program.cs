@@ -40,7 +40,7 @@ namespace ETL.TariUtentiSepi.Tests
         }
 
         // Il database nullo garantisce che i test non possano connettersi a SQL Server.
-        private static Utenze NuovaUtenza() => new Utenze(null, "20261217");
+        private static Utenze NuovaUtenza() => new Utenze(null, "20261217", new Esecuzione());
 
         private static void Asserisce(bool condizione)
         {
@@ -130,6 +130,29 @@ namespace ETL.TariUtentiSepi.Tests
             byte[] utf8Bom = new byte[] { 0xEF, 0xBB, 0xBF }.Concat(utf8).ToArray();
             var tests = new (string Nome, Action Esegui)[]
             {
+                ("Conteggi senza intestazione e righe bianche", () =>
+                {
+                    Esecuzione traccia = new();
+                    Utenze utenze = new(null, "20261217", traccia);
+                    Legge(utenze, Header + "\n\n  \n" + Riga(CreaRecord()) + "\n" + Riga(CreaRecord()));
+                    Asserisce(traccia.Conteggi == "lette=2 validate=2 caricate=0 scartate=0");
+                }),
+                ("Primo scarto, contatori conservati e dati invalidati", () =>
+                {
+                    Esecuzione traccia = new();
+                    Utenze utenze = new(null, "20261217", traccia);
+                    Rifiuta(() => Legge(utenze, Header + "\n" + Riga(CreaRecord()) + "\nerrata\n" + Riga(CreaRecord())));
+                    Asserisce(traccia.Conteggi == "lette=2 validate=1 caricate=0 scartate=1");
+                    Rifiuta(() => utenze.SovrascriveDati());
+                }),
+                ("BOM rifiutato dopo lettura valida, contatori azzerati", () =>
+                {
+                    Esecuzione traccia = new();
+                    Utenze utenze = new(null, "20261217", traccia);
+                    Legge(utenze, Header + "\n" + Riga(CreaRecord()));
+                    Rifiuta(() => LeggeBytes(utenze, utf8Bom, "windows-1252"));
+                    Asserisce(traccia.Conteggi == "lette=0 validate=0 caricate=0 scartate=0");
+                }),
                 ("File vuoto", () => RifiutaCsv("")),
                 ("File di sole righe vuote", () => RifiutaCsv("\n  \n")),
                 ("Sola intestazione", () => RifiutaCsv(Header)),

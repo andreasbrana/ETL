@@ -110,6 +110,7 @@ file_password=test.dpapi");
                 }
 
                 Carica("Prima acquisizione", "20261201", "A", 4, 1);
+                VerificaP007();
                 VerificaP006();
                 Carica("Sostituzione alla soglia del 25%", "20261202", "B", 3, 2);
 
@@ -124,17 +125,20 @@ file_password=test.dpapi");
                 string valido = Csv("C", 3);
                 const string registro = "tari_utenti_sepi.UTENTI_AGGIORNAMENTI";
                 _db.Esegue($"DENY SELECT ON {registro} TO [{_db.Utente}]");
-                VerificaInvarianza("Lettura registro negata", "20261203", valido, "errore SQL 229");
+                VerificaInvarianza("Lettura registro negata", "20261203", valido, "errore SQL 229",
+                    riepilogo: "categoria=Autorizzazione lette=0 validate=0 caricate=0 scartate=0");
                 _db.Esegue($"REVOKE SELECT ON {registro} FROM [{_db.Utente}]");
 
                 // L'indice forza un errore durante la copia massiva.
                 _db.Esegue("CREATE UNIQUE INDEX ux_prova ON tari_utenti_sepi.UTENTI(codice_soggetto)");
                 VerificaInvarianza("Rollback durante la copia", "20261203",
-                    valido.Replace("C0000003", "C0000001"), "inserimento dati fallito");
+                    valido.Replace("C0000003", "C0000001"), "inserimento dati fallito",
+                    riepilogo: "categoria=Caricamento lette=3 validate=3 caricate=0 scartate=0");
                 _db.Esegue("DROP INDEX ux_prova ON tari_utenti_sepi.UTENTI");
 
                 _db.Esegue($"DENY INSERT ON {registro} TO [{_db.Utente}]");
-                VerificaInvarianza("Rollback dopo la copia", "20261203", valido, "aggiornamento registro fallito");
+                VerificaInvarianza("Rollback dopo la copia", "20261203", valido, "aggiornamento registro fallito",
+                    riepilogo: "categoria=Autorizzazione lette=3 validate=3 caricate=0 scartate=0");
                 _db.Esegue($"REVOKE INSERT ON {registro} FROM [{_db.Utente}]");
 
                 Carica("Riprova dello stesso lotto dopo rollback", "20261203", "C", 3, 3);
@@ -167,14 +171,18 @@ file_password=test.dpapi");
             if (!log.Contains($"FINE AGGIORNAMENTO - {lotto} - righe riconciliate={quanti}"))
                 throw new InvalidDataException("Cardinalità riconciliata assente dal log.");
             _db.VerificaCaricamento(lotto, prefisso, quanti, lotti);
+            VerificaPubblicazione(log, lotto, quanti);
             Superato(caso, 0);
         }
 
-        private void VerificaInvarianza(string caso, string lotto, string input, string messaggio, int atteso = 1)
+        private void VerificaInvarianza(string caso, string lotto, string input, string messaggio, int atteso = 1,
+            string riepilogo = null)
         {
             string utenti = _db.Utenti();
             string registro = _db.Registro();
             string log = Avvia(caso, lotto, input, atteso, messaggio);
+            if (!UltimoEvento(log).Contains(riepilogo ?? "caricate=0"))
+                throw new InvalidDataException("Riepilogo inatteso per un lotto non pubblicato.");
             if (log.Contains("FINE AGGIORNAMENTO") || log.Contains("Rollback non riuscito"))
                 throw new InvalidDataException("Esito transazione inatteso.");
             if (_db.Utenti() != utenti || _db.Registro() != registro)
@@ -193,15 +201,14 @@ file_password=test.dpapi");
                 !log.Contains(_argomenti == "-a" ? "| |" : "|P|"))
                 throw new InvalidDataException($"Exit code {risultato.Codice} (atteso {atteso}), log inatteso. " +
                     "Ultimo evento: " + UltimoEvento(log));
-            VerificaEsito(log, atteso);
+            VerificaTraccia(log, risultato.Testo, atteso);
             return log;
         }
 
         private string LeggeLog()
         {
             string log = File.Exists(Log) ? File.ReadAllText(Log) : "";
-            if (log.Contains(_db.Password))
-                throw new InvalidDataException("Credenziali nel log.");
+            VerificaRiservatezza(log);
             return log;
         }
 
@@ -220,6 +227,8 @@ file_password=test.dpapi");
                 UseShellExecute = false,
                 WorkingDirectory = _cartella,
                 RedirectStandardOutput = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8,
                 RedirectStandardError = true
             });
             var uscita = processo.StandardOutput.ReadToEndAsync();
@@ -232,8 +241,7 @@ file_password=test.dpapi");
             }
 
             string console = uscita.Result + errori.Result;
-            if (console.Contains(_db.Password))
-                throw new InvalidDataException("Credenziali nella diagnostica.");
+            VerificaRiservatezza(console);
             VerificaEsito(console, processo.ExitCode);
             return (processo.ExitCode, console);
         }

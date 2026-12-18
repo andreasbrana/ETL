@@ -27,6 +27,7 @@ namespace ETL.TariUtentiSepi.Classi
 
         // Database dell'applicazione
         private readonly IDatabase _database;
+        private readonly Esecuzione _esecuzione;
         private readonly Action<SqlTransaction> _conferma;
 
         private string SchemaSql => "[" + _database.Configurazione.SchemaTari.Replace("]", "]]") + "]";
@@ -52,11 +53,12 @@ namespace ETL.TariUtentiSepi.Classi
         /// <summary>
         /// Costruttore della classe Utenze.
         /// </summary>
-        public Utenze(IDatabase database, string aggiornamento)
-            : this(database, aggiornamento, transazione => transazione.Commit()) { }
+        public Utenze(IDatabase database, string aggiornamento, Esecuzione esecuzione)
+            : this(database, aggiornamento, esecuzione, transazione => transazione.Commit()) { }
 
-        internal Utenze(IDatabase database, string aggiornamento, Action<SqlTransaction> conferma)
+        internal Utenze(IDatabase database, string aggiornamento, Esecuzione esecuzione, Action<SqlTransaction> conferma)
         {
+            _esecuzione = esecuzione ?? throw new ArgumentNullException(nameof(esecuzione));
             _conferma = conferma ?? throw new ArgumentNullException(nameof(conferma));
 
             // Inizializza il database
@@ -304,7 +306,7 @@ namespace ETL.TariUtentiSepi.Classi
         public void OttieneDati()
         {
             // Invalida anche un'eventuale acquisizione precedente se l'apertura del file fallisce.
-            AzzeraAcquisizione();
+            IniziaLettura();
 
             Configurazione configurazione = _database.Configurazione;
             string fileAggiornamento = Path.Combine(configurazione.PercorsoFilesAggiornamento,
@@ -326,7 +328,7 @@ namespace ETL.TariUtentiSepi.Classi
         // La lettura da Stream permette anche il collaudo con byte sintetici in memoria.
         internal void OttieneDati(Stream flusso, Encoding codifica, char separatoreCsv, bool separatoreTerminale)
         {
-            AzzeraAcquisizione();
+            IniziaLettura();
 
             try
             {
@@ -382,7 +384,8 @@ namespace ETL.TariUtentiSepi.Classi
         // Il TextReader consente di esercitare la stessa validazione con dati sintetici, senza accedere a SQL Server.
         internal void OttieneDati(TextReader lettore, char separatoreCsv, bool separatoreTerminale = false)
         {
-            AzzeraAcquisizione();
+            IniziaLettura();
+            _esecuzione.Fase = Fase.Validazione;
 
             try
             {
@@ -420,6 +423,7 @@ namespace ETL.TariUtentiSepi.Classi
                     if (string.IsNullOrWhiteSpace(riga))
                         continue;
 
+                    _esecuzione.Lette++;
                     string[] campi = SeparaCampi(riga, separatoreCsv, separatoreTerminale, numeroRiga);
 
                     if (campi.Length != intestazione.Length)
@@ -454,6 +458,7 @@ namespace ETL.TariUtentiSepi.Classi
                         throw new ErroreProcedura($"riga CSV {numeroRiga}: nessun dato utile nelle colonne attese");
 
                     _tabellaDati.Rows.Add(rigaTabella);
+                    _esecuzione.Validate++;
                 }
 
                 VerificaPresenzaRecord();
@@ -491,6 +496,14 @@ namespace ETL.TariUtentiSepi.Classi
             return riga.Split(separatoreCsv);
         }
 
+        private void IniziaLettura()
+        {
+            AzzeraAcquisizione();
+            _esecuzione.Lette = _esecuzione.Validate = 0;
+            _esecuzione.Fase = Fase.Lettura;
+        }
+
+        // In caso di errore conservare i contatori, anche quando si invalidano i dati.
         private void AzzeraAcquisizione()
         {
             _datiValidati = false;
@@ -613,7 +626,7 @@ namespace ETL.TariUtentiSepi.Classi
         public (EsitoImportazione Esito, int Cardinalita) SovrascriveDati()
         {
             VerificaDatiValidati();
-            Guid esecuzione = Guid.NewGuid();
+            Guid esecuzione = _esecuzione.Id;
             int cardinalita = 0;
             bool commitAvviato = false;
 
@@ -623,6 +636,7 @@ namespace ETL.TariUtentiSepi.Classi
                 _transazione = transazione;
                 try
                 {
+                    _esecuzione.Fase = Fase.Concorrenza;
                     AcquisisceBlocco(transazione);
                     if (LottoGiaPubblicato())
                     {
@@ -630,12 +644,17 @@ namespace ETL.TariUtentiSepi.Classi
                         return (EsitoImportazione.GiaAcquisito, 0);
                     }
 
+                    _esecuzione.Fase = Fase.Integrita;
                     VerificaSchemaRegistro();
                     VerificaCardinalita();
+                    _esecuzione.Fase = Fase.Caricamento;
                     CancellaDati();
                     InserisceDati();
+                    _esecuzione.Fase = Fase.Integrita;
                     cardinalita = VerificaRigheCaricate();
+                    _esecuzione.Fase = Fase.Registro;
                     InserisceDatiAggiornamento(cardinalita, esecuzione);
+                    _esecuzione.Fase = Fase.Integrita;
                     VerificaRegistrazione(cardinalita, esecuzione);
                     VerificaRigheCaricate();
                 }
@@ -647,6 +666,8 @@ namespace ETL.TariUtentiSepi.Classi
                     }
                     catch (Exception erroreRollback)
                     {
+                        _esecuzione.Fase = Fase.Rollback;
+                        _esecuzione.Caricate = null;
                         throw new ErroreProcedura(
                             $"{ErroreProcedura.Descrive(erroreCaricamento)}. Rollback non riuscito, verificare il lotto {_aggiornamento}",
                             new AggregateException(erroreCaricamento, erroreRollback));
@@ -655,6 +676,8 @@ namespace ETL.TariUtentiSepi.Classi
                 }
 
                 // Da qui in poi un errore non dimostra che SQL Server abbia annullato la scrittura.
+                _esecuzione.Fase = Fase.Commit;
+                _esecuzione.Caricate = null;
                 commitAvviato = true;
                 _conferma(transazione);
                 return (EsitoImportazione.Importato, cardinalita);

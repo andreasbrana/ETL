@@ -222,7 +222,7 @@ L'attesa per il blocco applicativo è di **10 secondi**. Alla scadenza la proced
 
 #### P0.05-bis – Gestione dell'incertezza dell'esito del commit
 
-Ogni tentativo di pubblicazione riceve un identificativo `id_esecuzione` (GUID). L'ETL lo registra e lo verifica insieme al lotto e alla cardinalità nella stessa transazione. Due processi possono avere la stessa data e lo stesso numero di righe, ma identificativi diversi.
+Da P0.07 ogni avvio di importazione riceve un GUID prima della lettura della configurazione. Il tentativo di pubblicazione usa lo stesso GUID come `id_esecuzione` (§15.4). L'ETL lo registra e lo verifica insieme al lotto e alla cardinalità nella stessa transazione. Due processi possono avere la stessa data e lo stesso numero di righe, ma identificativi diversi.
 
 In caso di errore durante la conferma della scrittura, l'ETL rilascia la transazione originale e tenta una sola riconnessione su una nuova sessione SQL. Riacquisisce il blocco di P0.05, legge il registro e conta le righe di `UTENTI` in una transazione di sola lettura. Confronta il tentativo con la sua registrazione e le righe correnti con il lotto di data più recente. Questo evita di attribuire al tentativo uno snapshot pubblicato nel frattempo da un altro processo.
 
@@ -439,7 +439,7 @@ La compilazione automatica non esegue il processo ETL e non accede al database. 
 
 Il workflow dedicato [Integration Tests – SQL Server 2022](.github/workflows/integration-sql2022.yml) si avvia manualmente da **Actions → Integration Tests – SQL Server 2022 → Run workflow**. Compila l'ETL in Release, installa SQL Server 2022 Express su Windows e applica il DDL del repository a un database temporaneo con compatibilità 160.
 
-Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05, 9 scenari P0.05-bis e 8 scenari P0.06. Il workflow li esegue con `-a` e `-a -p`, per un totale di 78 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
+Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05, 9 scenari P0.05-bis, 8 scenari P0.06 e 2 scenari P0.07. Il workflow li esegue con `-a` e `-a -p`, per un totale di 82 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
 
 ### 11.4 Distribuzione
 
@@ -538,7 +538,7 @@ exit $LASTEXITCODE
 
 Use a dedicated service account with limited permissions, manage concurrent runs, check the outcome of each run, and log events and anomalies.
 
-### 13.3 Exit codes (P0.04 through P0.05-bis)
+### 13.3 Exit codes
 
 | Exit code | Outcome |
 |---:|---|
@@ -603,12 +603,31 @@ After a successful full replacement, this count should equal the latest recorded
 
 ### 15.4 Application event logging
 
-To make it possible to reconstruct each run, the logs must include the following information.
+P0.07 assigns a new GUID to each import run, including retries and duplicates. Each event includes local date and time, the existing manual or scheduled marker, `esecuzione` and elapsed milliseconds (`durata_ms`) from a monotonic timer. After file selection, events also identify the batch (`lotto`) and file. The help command does not start an import.
 
-- Start date and time, batch ID, and file name.
-- Number of records read, validated, loaded, and rejected.
-- Processing time and final outcome.
-- Diagnostic details about any anomalies, in accordance with the principle of data minimization.
+A successful publication stores the same GUID in `UTENTI_AGGIORNAMENTI.id_esecuzione`. To investigate an incident, filter the log by `esecuzione=` and the full GUID, then use that GUID in the query below. Runs that skip a duplicate or roll back leave the registry unchanged. Earlier entries can have a null GUID. A missing row alone does not establish whether retrying is safe. Follow §6.3 if the commit acknowledgement was lost.
+
+```sql
+DECLARE @id uniqueidentifier = '7ee45cd4-89bb-4622-9883-e833ba87dc61';
+SELECT aggiornamento, cardinalita, data_ora, id_esecuzione
+FROM tari_utenti_sepi.UTENTI_AGGIORNAMENTI
+WHERE id_esecuzione = @id;
+```
+
+The final event reports `codice` (§13.3) and four counters. For example, a malformed record after two valid records produces `codice=1 categoria=Validazione lette=3 validate=2 caricate=0 scartate=1`.
+
+| Field | Meaning |
+|---|---|
+| `lette` | Complete nonblank data rows read, excluding the header. Parsing stops at the first invalid record. |
+| `validate` | Rows that passed individual validation, including those validated before a later failure. |
+| `caricate` | Rows published by this run. Zero for a duplicate or a successful rollback. A confirmed commit retains its count even if the run returns 1. `incerto` means the outcome could not be established. |
+| `scartate` | Data rows read that failed validation. Unread rows, blank lines, header errors and a rollback do not count as rejected records. |
+
+Failure events include `categoria`. Check startup and access problems under `Argomenti`, `Configurazione`, `Log`, `Connessione` or `Autorizzazione` (SQL permission error 229). Input failures use `Ricerca`, `Lettura` or `Validazione`. Database operations use `Registro`, `Concorrenza`, `Integrita`, `Caricamento`, `Commit`, `Rollback` or `Rilascio`. Check standard error if configuration failed or the log was unavailable.
+
+Only technical CSV names made up of the batch date, separators (`-`, `_`, `.`) and the words `test`, `sepi`, `tari`, `utenti`, `utenze` or `aggiornamento` appear in `file`. Otherwise `file_sha256` identifies the exact base name encoded in UTF-8. This fingerprint cannot verify file contents. Neither the directory nor CSV values belong in the log. Restrict access to the log and apply the Municipality’s retention policy.
+
+When upgrading from `v1.1.0-alpha.3`, check any log readers that expect the message immediately after the launch marker. The new fields precede the message. P0.07 requires no changes to the database or INI.
 
 ## 16. Security and personal data protection
 
@@ -643,9 +662,9 @@ Use synthetic or properly anonymized data for development, testing, and demonstr
 | Caricamento e gestione delle transazioni | Blocco esclusivo, verifica del lotto e rollback (P0.05, §6.3) |
 | Registrazione degli aggiornamenti | Riconciliazione di CSV, tabella e registro prima del commit (P0.05) |
 | Errore durante il commit | Verifica del tentativo su una nuova sessione SQL, senza nuovo caricamento (P0.05-bis) |
-| Logging applicativo e codici di uscita | Esito finale e codici di uscita implementati (P0.04, §13.3) |
+| Logging applicativo e codici di uscita | Esito e codici di uscita (§13.3), identificativo comune al registro SQL, durata, conteggi e categoria degli errori (P0.07, §15.4) |
 | Test automatici | [Parser e cardinalità](Tests/P0.03/) e [propagazione degli esiti](Tests/P0.04/) |
-| Collaudo di integrazione | [P0.04-bis, P0.05, P0.05-bis e P0.06](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
+| Collaudo di integrazione | [P0.04-bis, P0.05, P0.05-bis, P0.06 e P0.07](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
 | Collaudo funzionale nell’ambiente operativo | Da effettuare |
 
 ## 18. Technical documentation

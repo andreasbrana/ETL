@@ -40,6 +40,7 @@ $@"++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
         private readonly string _indicatoreLancio;
         private string _nomeFile;
+        public Esecuzione Esecuzione { get; } = new();
 
         public Log(bool pianificato)
         {
@@ -52,6 +53,7 @@ $@"++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
         public void Avvia(string nomeFile)
         {
+            Esecuzione.Fase = Fase.Log;
             _nomeFile = nomeFile;
             string riga = Formatta("AVVIO PROCEDURA");
             ScriveFile(riga, avvio: true);
@@ -60,6 +62,7 @@ $@"++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
         public void Registra(string messaggio)
         {
+            Esecuzione.Fase = Fase.Log;
             string riga = Formatta(messaggio);
             ScriveFile(riga);
             Console.Write(riga);
@@ -67,14 +70,16 @@ $@"++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
         public void Conclude(string messaggio)
         {
-            string righe = Formatta(messaggio) + RIGA_DIVISORIA + RITORNO_A_CAPO;
+            Esecuzione.Fase = Fase.Log;
+            string righe = Formatta($"{messaggio} - codice=0 {Esecuzione.Conteggi}") + RIGA_DIVISORIA + RITORNO_A_CAPO;
             ScriveFile(righe);
             Console.Write(righe);
         }
 
-        public void SegnalaFallimento(string dettaglio)
+        public void SegnalaFallimento(string dettaglio, string categoria)
         {
-            string righe = Formatta("FALLIMENTO PROCEDURA - " + dettaglio) + RIGA_DIVISORIA + RITORNO_A_CAPO;
+            string righe = Formatta($"FALLIMENTO PROCEDURA - {dettaglio} - codice=1 categoria={categoria} {Esecuzione.Conteggi}") +
+                RIGA_DIVISORIA + RITORNO_A_CAPO;
             Console.Error.Write(righe);
             if (_nomeFile == null)
                 return;
@@ -86,12 +91,12 @@ $@"++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
             catch (ErroreProcedura)
             {
                 // Il log può essere la causa stessa del fallimento.
-                Console.Error.WriteLine("Impossibile registrare l'esito nel file di log.");
+                Console.Error.Write(Formatta("Impossibile registrare l'esito nel file di log."));
             }
         }
 
         private string Formatta(string messaggio) =>
-            $"{DateTime.Now:dd/MM/yyyy HH:mm:ss} |{_indicatoreLancio}| {messaggio}{RITORNO_A_CAPO}";
+            $"{DateTime.Now:dd/MM/yyyy HH:mm:ss} |{_indicatoreLancio}| {Esecuzione.Contesto} {messaggio}{RITORNO_A_CAPO}";
 
         private FileStream ApreInAppend()
         {

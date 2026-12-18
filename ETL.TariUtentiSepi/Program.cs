@@ -12,11 +12,11 @@ namespace it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari
         private static int Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
-            return Esegue(args, () => new Database(), (database, lotto) => new Utenze(database, lotto));
+            return Esegue(args, () => new Database(), (database, lotto, esecuzione) => new Utenze(database, lotto, esecuzione));
         }
 
         internal static int Esegue(string[] args, Func<IDatabase> creaDatabase,
-            Func<IDatabase, string, IUtenze> creaUtenze, string fileConfigurazione = null)
+            Func<IDatabase, string, Esecuzione, IUtenze> creaUtenze, string fileConfigurazione = null)
         {
             Log.VisualizzaIntestazione();
             string argomenti = string.Join(" ", args).Trim();
@@ -26,18 +26,21 @@ namespace it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari
                 return SUCCESSO;
             }
 
+            Log log = new(argomenti == "-a -p");
+            Esecuzione esecuzione = log.Esecuzione;
             if (argomenti != "-a" && argomenti != "-a -p")
             {
-                Console.Error.WriteLine(argomenti.Length == 0 ? "Parametri non inseriti." : "Parametri non corretti.");
+                log.SegnalaFallimento(argomenti.Length == 0 ? "Parametri non inseriti." : "Parametri non corretti.",
+                    nameof(Fase.Argomenti));
                 Console.Error.WriteLine(Log.USO);
                 return FALLIMENTO;
             }
 
-            Log log = new(argomenti == "-a -p");
             EsitoImportazione? esito = null;
             string lotto = null;
             try
             {
+                esecuzione.Fase = Fase.Configurazione;
                 Configurazione configurazione = new(fileConfigurazione);
                 if (!configurazione.VerificaFile())
                     throw new ErroreProcedura("File di configurazione non trovato.");
@@ -46,16 +49,19 @@ namespace it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari
 
                 log.Avvia(configurazione.NomeFileLog);
                 int cardinalita;
+                log.Registra("verifica database");
+                esecuzione.Fase = Fase.Connessione;
                 using (IDatabase database = creaDatabase())
                 {
                     database.Configurazione = configurazione;
-                    log.Registra("verifica database");
                     if (!database.Connette(out errore))
                         throw new ErroreProcedura(errore);
 
                     log.Registra("database disponibile");
                     Aggiornamenti aggiornamenti = new(database, log, creaUtenze);
                     (esito, lotto, cardinalita) = aggiornamenti.Importa();
+                    esecuzione.Caricate = cardinalita;
+                    esecuzione.Fase = Fase.Rilascio;
                 }
 
                 // Segnalare il completamento solo dopo il rilascio del database.
@@ -77,7 +83,7 @@ namespace it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari
                 if (esito == EsitoImportazione.Importato)
                     dettaglio = $"commit già confermato per il lotto {lotto} - {dettaglio}";
 
-                log.SegnalaFallimento(dettaglio);
+                log.SegnalaFallimento(dettaglio, esecuzione.Categoria(eccezione));
                 return FALLIMENTO;
             }
         }

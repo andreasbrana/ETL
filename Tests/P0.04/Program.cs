@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Data.SqlClient;
 using System.IO;
+using System.Text.RegularExpressions;
 using ETL.TariUtentiSepi.Classi;
 using Applicazione = it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari.Program;
 
@@ -24,6 +25,7 @@ namespace ETL.TariUtentiSepi.Tests
             public Action Lettura;
             public Action Scrittura;
             public Action Rilascio;
+            private Esecuzione _esecuzione;
 
             public bool Connette(out string errore)
             {
@@ -39,8 +41,9 @@ namespace ETL.TariUtentiSepi.Tests
                 return Acquisito;
             }
 
-            public IUtenze CreaUtenze(IDatabase database, string lotto)
+            public IUtenze CreaUtenze(string lotto, Esecuzione esecuzione)
             {
+                _esecuzione = esecuzione;
                 Passi.Add("utenze-" + lotto);
                 return this;
             }
@@ -49,6 +52,7 @@ namespace ETL.TariUtentiSepi.Tests
             {
                 Passi.Add("lettura");
                 Lettura?.Invoke();
+                _esecuzione.Lette = _esecuzione.Validate = 3;
             }
 
             public (EsitoImportazione Esito, int Cardinalita) SovrascriveDati()
@@ -76,6 +80,7 @@ namespace ETL.TariUtentiSepi.Tests
             public string Log => Path.Combine(_cartella, "prova.log");
             public string Flussi => Path.Combine(_cartella, "csv");
             public string FileLotto => Path.Combine(Flussi, $"test_{Ultimo}_sepi.csv");
+            public string Output { get; private set; }
 
             public Prova()
             {
@@ -131,8 +136,8 @@ autenticazione=windows");
                     Console.SetOut(console);
                     Console.SetError(console);
                     codice = Applicazione.Esegue(argomenti.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries),
-                        () => Db, (database, lotto) => parserReale
-                            ? new Utenze(database, lotto) : Db.CreaUtenze(database, lotto), Ini);
+                        () => Db, (database, lotto, esecuzione) => parserReale
+                            ? new Utenze(database, lotto, esecuzione) : Db.CreaUtenze(lotto, esecuzione), Ini);
                 }
                 finally
                 {
@@ -143,9 +148,15 @@ autenticazione=windows");
                 VerificaCondizione(codice == atteso, $"codice {codice}, atteso {atteso}");
                 string eseguiti = string.Join(" ", Db.Passi);
                 VerificaCondizione(eseguiti == passi, $"passi eseguiti [{eseguiti}], attesi [{passi}]");
-                string output = console.ToString();
+                string output = Output = console.ToString();
                 VerificaCondizione(output.Contains(messaggio), "messaggio assente in console");
-                VerificaCondizione(!output.Contains(Riservato), "dato riservato in console");
+                VerificaCondizione(!output.Contains(Riservato) && !output.Contains(_cartella), "dato riservato in console");
+                if (argomenti != "-?")
+                {
+                    VerificaCondizione(output.Contains("codice=" + atteso) && output.Contains(" scartate=") &&
+                        output.Contains(" categoria=") == (atteso == 1), "riepilogo o categoria incoerente");
+                    VerificaTraccia(output);
+                }
                 if (atteso != 0)
                     VerificaCondizione(!output.Contains("CONCLUSIONE PROCEDURA"), "falso successo in console");
 
@@ -153,7 +164,9 @@ autenticazione=windows");
                     return;
 
                 string log = File.ReadAllText(Log);
-                VerificaCondizione(log.Contains(messaggio) && !log.Contains(Riservato), "diagnostica del log errata");
+                VerificaCondizione(log.Contains(messaggio) && !log.Contains(Riservato) && !log.Contains(_cartella),
+                    "diagnostica del log errata");
+                VerificaCondizione(VerificaTraccia(log) == VerificaTraccia(output), "GUID diversi fra log e console");
                 VerificaCondizione(log.Contains(argomenti == "-a -p" ? "|P|" : "| |"), "indicatore lancio errato");
                 string esito = atteso == 0 ? "CONCLUSIONE PROCEDURA" : "FALLIMENTO PROCEDURA";
                 string contrario = atteso == 0 ? "FALLIMENTO PROCEDURA" : "CONCLUSIONE PROCEDURA";
@@ -170,6 +183,26 @@ autenticazione=windows");
             public void Dispose() => Directory.Delete(_cartella, recursive: true);
         }
 
+        private static Guid VerificaTraccia(string testo)
+        {
+            Guid? esecuzione = null;
+            long durata = 0;
+            foreach (string riga in testo.Split('\n'))
+            {
+                if (!riga.Contains("|P|") && !riga.Contains("| |"))
+                    continue;
+                var match = Regex.Match(riga, @"\|[ P]\| esecuzione=([0-9a-f-]{36}) durata_ms=(\d+) ");
+                VerificaCondizione(match.Success, "evento senza identificativo o durata");
+                Guid id = Guid.Parse(match.Groups[1].Value);
+                long ms = long.Parse(match.Groups[2].Value);
+                VerificaCondizione(id != Guid.Empty && (esecuzione == null || esecuzione == id) && ms >= durata,
+                    "identificativo incoerente o durata decrescente");
+                esecuzione = id;
+                durata = ms;
+            }
+            return esecuzione ?? throw new Exception("nessun evento tracciato");
+        }
+
         private static void VerificaCondizione(bool condizione, string errore)
         {
             if (!condizione)
@@ -184,11 +217,46 @@ autenticazione=windows");
             const string scrittura = lettura + " scrittura rilascio";
 
             var tentativo = (Lotto: Ultimo, Id: Guid.NewGuid(), Attese: 3);
-            static void Esito(string risultato, string atteso) =>
-                VerificaCondizione(risultato.Contains(atteso), $"esito commit inatteso, atteso {atteso}");
+            static void Esito((string Messaggio, int? Caricate) risultato, string atteso, int? caricate = null) =>
+                VerificaCondizione(risultato.Messaggio.Contains(atteso) && risultato.Caricate == caricate,
+                    $"esito commit inatteso, atteso {atteso}");
 
             var casi = new (string Nome, Action<Prova> Esegue)[]
             {
+                ("Distinzione fra esecuzioni dello stesso lotto", p =>
+                {
+                    p.CreaLotti();
+                    p.Verifica(0, scrittura, "lette=3 validate=3 caricate=3 scartate=0");
+                    VerificaCondizione(p.Output.Contains($"lotto={Ultimo} file=test_{Ultimo}_sepi.csv"), "nome tecnico assente");
+                    using Prova altra = new();
+                    altra.CreaLotti();
+                    altra.Db.Acquisito = true;
+                    altra.Verifica(0, registro + " rilascio", "lette=0 validate=0 caricate=0 scartate=0", "-a -p");
+                    VerificaCondizione(VerificaTraccia(p.Output) != VerificaTraccia(altra.Output), "GUID riutilizzato");
+                }),
+                ("Nome file libero protetto con impronta", p =>
+                {
+                    File.WriteAllText(p.Ini, File.ReadAllText(p.Ini).Replace("prefisso=test_", "prefisso=" + Riservato));
+                    File.WriteAllText(Path.Combine(p.Flussi, $"{Riservato}{Ultimo}_sepi.csv"), "");
+                    p.Db.Acquisito = true;
+                    p.Verifica(0, registro + " rilascio", "file_sha256=");
+                    VerificaCondizione(Regex.IsMatch(p.Output, @"file_sha256=[0-9A-F]{64} "), "impronta assente");
+                }),
+                ("Fallimento prima del log senza parametri in chiaro", p =>
+                    p.Verifica(1, "", "categoria=Argomenti", Riservato, false)),
+                ("Registro indisponibile, lotto identificato senza lettura", p =>
+                {
+                    p.CreaLotti();
+                    p.Db.VerificaRegistro = () => throw new IOException(Riservato);
+                    p.Verifica(1, registro + " rilascio", "categoria=Registro lette=0 validate=0 caricate=0 scartate=0");
+                    VerificaCondizione(p.Output.Contains($"lotto={Ultimo}"), "lotto assente");
+                }),
+                ("Rilascio fallito dopo commit, conteggi confermati", p =>
+                {
+                    p.CreaLotti();
+                    p.Db.Rilascio = () => throw new IOException(Riservato);
+                    p.Verifica(1, scrittura, "categoria=Rilascio lette=3 validate=3 caricate=3 scartate=0");
+                }),
                 ("Guida", p => p.Verifica(0, "", "Usa:", "-?", false)),
                 ("Argomenti assenti", p => p.Verifica(1, "", "Parametri non inseriti", "", false)),
                 ("Parametri errati", p => p.Verifica(1, "", "Parametri non corretti", "-p", false)),
@@ -281,6 +349,7 @@ autenticazione=windows");
                     p.CreaLotti();
                     p.Db.Lettura = () => p.Db.Acquisito = true;
                     p.Verifica(0, scrittura, "lotto già acquisito, nessuna modifica", "-a -p");
+                    VerificaCondizione(p.Output.Contains("lette=3 validate=3 caricate=0 scartate=0"), "duplicato contato come caricato");
                 }),
                 ("Registro illeggibile, nessuna lettura CSV", p =>
                 {
@@ -323,7 +392,7 @@ autenticazione=windows");
                 }),
                 ("Prima acquisizione interrotta con tabelle vuote", p =>
                     Esito(Utenze.ValutaPubblicazione(tentativo, 0, (null, null), (false, null, null)),
-                        "ripetizione consentita")),
+                        "ripetizione consentita", 0)),
                 ("Storico assente con dati presenti dopo la riconnessione", p =>
                     Esito(Utenze.ValutaPubblicazione(tentativo, 1, (null, null), (false, null, null)),
                         "esito incerto")),
@@ -335,10 +404,10 @@ autenticazione=windows");
                         "esito incerto")),
                 ("Lotto confermato seguito da uno snapshot più recente", p =>
                     Esito(Utenze.ValutaPubblicazione(tentativo, 5, ("20261218", 5), (true, tentativo.Id, 3)),
-                        "snapshot già superato, non ripetere")),
+                        "snapshot già superato, non ripetere", 3)),
                 ("Lotto assente con snapshot più recente", p =>
                     Esito(Utenze.ValutaPubblicazione(tentativo, 5, ("20261218", 5), (false, null, null)),
-                        "superato da un lotto successivo, non ripetere")),
+                        "superato da un lotto successivo, non ripetere", 0)),
                 ("Errore di scrittura o commit", p =>
                 {
                     p.CreaLotti();
@@ -363,6 +432,8 @@ autenticazione=windows");
                     p.CreaLotti();
                     p.Db.Rilascio = p.BloccaLog;
                     p.Verifica(1, scrittura, "commit già confermato per il lotto " + Ultimo, logAtteso: false);
+                    VerificaCondizione(p.Output.Contains("categoria=Log lette=3 validate=3 caricate=3 scartate=0"),
+                        "commit confermato assente su stderr");
                 }),
                 ("Aggiornamento manuale", p =>
                 {
