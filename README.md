@@ -32,7 +32,7 @@ ETL process to acquire, process, and update TARI (waste tax) user records from S
 13. [Esecuzione della procedura](#13-esecuzione-della-procedura)
 14. [Gestione degli errori e integrità dei dati](#14-gestione-degli-errori-e-integrità-dei-dati)
 15. [Tracciabilità degli aggiornamenti](#15-tracciabilità-degli-aggiornamenti)
-16. [Sicurezza e protezione dei dati personali](#16-sicurezza-e-protezione-dei-dati-personali)
+16. [Security and personal data protection](#16-security-and-personal-data-protection)
 17. [Stato di sviluppo](#17-stato-di-sviluppo)
 18. [Technical documentation](#18-technical-documentation)
 19. [Author and ownership](#19-author-and-ownership)
@@ -513,24 +513,24 @@ Per ricostruire ogni elaborazione, i log dovranno riportare:
 - Durata dell'elaborazione ed esito finale.
 - Informazioni diagnostiche sulle anomalie, nel rispetto del principio di minimizzazione dei dati personali.
 
-## 16. Sicurezza e protezione dei dati personali
+## 16. Security and personal data protection
 
-La procedura tratta dati personali dei contribuenti del Comune di Pisa. Il trattamento deve rispettare il Regolamento (UE) 2016/679 (GDPR), il decreto legislativo 30 giugno 2003, n. 196 e successive modificazioni, le disposizioni organizzative e le politiche di sicurezza informatica dell'Ente.
+The ETL process handles the personal data of taxpayers in the Municipality of Pisa. Processing must comply with Regulation (EU) 2016/679 (GDPR), Italian Legislative Decree No. 196 of 30 June 2003, as amended, and the Municipality’s organizational rules and information security policies.
 
-### 16.1 Principi di sicurezza
+### 16.1 Security principles
 
-Per garantire riservatezza, integrità e disponibilità delle informazioni:
+Take the following measures to ensure the confidentiality, integrity, and availability of information.
 
-- Applicare il principio del privilegio minimo e separare i permessi di installazione da quelli di esecuzione.
-- Proteggere le credenziali, i file di interscambio, le comunicazioni con il database e le copie di sicurezza.
-- Tracciare le operazioni e rispettare i tempi di conservazione definiti dall'Ente.
+- Apply the principle of least privilege and keep installation permissions separate from runtime permissions.
+- Protect credentials, data exchange files, communications with the database, and backups.
+- Log operations and comply with the retention periods set by the Municipality.
 
-### 16.2 Protezione del repository
+### 16.2 Repository protection
 
 > [!CAUTION]
-> Non pubblicare dati personali reali, flussi CSV di produzione, credenziali, chiavi crittografiche, stringhe di connessione riservate o log contenenti dati personali.
+> Do not publish real personal data, production CSV feeds, credentials, cryptographic keys, confidential connection strings, or logs containing personal data.
 
-Utilizzare dati sintetici o adeguatamente anonimizzati per sviluppo, collaudo e dimostrazioni.
+Use synthetic or properly anonymized data for development, testing, and demonstrations.
 
 ## 17. Development status
 
