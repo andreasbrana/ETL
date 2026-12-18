@@ -1,0 +1,213 @@
+using System;
+using System.Data.SqlClient;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace ETL.TariUtentiSepi.Tests
+{
+    internal sealed class Program
+    {
+        private const string Intestazione =
+            "Codice soggetto;Cognome/Denominazione;Nome;Codice Fiscale;Partita IVA;Indirizzo residenza;" +
+            "Comune residenza;CAP residenza;Provincia residenza;U.I.;Specie;Denominazione via;Civico;Bis;" +
+            "CAP U.I.;Domestica/Non domestica;Data inizio occupazione;Data fine occupazione;Codice tessera;" +
+            "Tessera piattaforma;Codice via;Categoria;SubCategoria;Descrizione categoria;Foglio;Numero;" +
+            "Subalterno;NCF;Fonte aggiornamento NCF;Superficie;\n";
+
+        private readonly DatabaseDiProva _db;
+        private readonly string _argomenti;
+        private readonly string _cartella = Path.Combine(Path.GetTempPath(), "SEPi-" + Guid.NewGuid().ToString("N"));
+        private string Eseguibile => Path.Combine(_cartella, "ETL.TariUtentiSepi.exe");
+        private string Log => Path.Combine(_cartella, "esito.log");
+        private static int _superati;
+
+        private Program(DatabaseDiProva db, string argomenti)
+        {
+            _db = db;
+            _argomenti = argomenti;
+        }
+
+        private static int Main()
+        {
+            if (Environment.GetEnvironmentVariable("TIPO_RUNNER") != "github-hosted" ||
+                Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true")
+            {
+                Console.Error.WriteLine("Collaudo riservato alla VM temporanea di GitHub Actions.");
+                return 1;
+            }
+
+            try
+            {
+                foreach (string argomenti in new[] { "-a", "-a -p" })
+                    DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve());
+
+                Console.WriteLine($"P0.04-bis - {_superati} prove superate.");
+                return 0;
+            }
+            catch (Exception errore)
+            {
+                // Non esportare INI, password, SQL generato o dati del CSV nella diagnostica.
+                string dettaglio = errore switch
+                {
+                    SqlException sql => $"SQL {sql.Number} alla riga {sql.LineNumber}",
+                    InvalidDataException => errore.Message,
+                    InvalidOperationException => errore.Message,
+                    _ => errore.GetType().Name
+                };
+                Console.Error.WriteLine($"[FAIL] {_superati} prove superate prima dell'errore - {dettaglio}");
+                return 1;
+            }
+        }
+
+        private void EsegueProve()
+        {
+            Directory.CreateDirectory(_cartella);
+            try
+            {
+                string origine = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Path.GetFileName(Eseguibile));
+                File.Copy(origine, Eseguibile);
+                File.Copy(origine + ".config", Eseguibile + ".config");
+                File.WriteAllText(Path.ChangeExtension(Eseguibile, ".ini"), $@"[LOG]
+file={Log}
+[AGGIORNAMENTI]
+percorso={_cartella}
+prefisso=test_
+suffisso=_sepi
+estensione=.csv
+separatore_csv=;
+codifica_csv=windows-1252
+separatore_terminale_csv=true
+riduzione_massima_cardinalita_percentuale=25
+[DATABASE]
+server={DatabaseDiProva.Server}
+nome={_db.Nome}
+schema=tari_utenti_sepi
+utente={_db.Utente}
+password={_db.Password}");
+
+                Carica("Prima acquisizione", "20261201", "A", 4, 1);
+                Carica("Sostituzione alla soglia del 25%", "20261202", "B", 3, 2);
+
+                // Anche un file diverso con la stessa data deve essere ignorato.
+                VerificaInvarianza("Lotto già registrato", "20261202", Csv("C", 4), "lotto già acquisito", 0);
+                VerificaInvarianza("File assente", null, null, "nessun aggiornamento disponibile");
+                VerificaInvarianza("CSV vuoto", "20261203", "", "file CSV vuoto");
+                VerificaInvarianza("Sola intestazione", "20261203", Intestazione, "non contiene record");
+                VerificaInvarianza("Record errato dopo uno valido", "20261203", Csv("C", 1) + "errato;\n", "riga CSV 3");
+                VerificaInvarianza("Riduzione oltre soglia", "20261203", Csv("C", 2), "riduzione di cardinalità");
+
+                string valido = Csv("C", 3);
+                const string registro = "tari_utenti_sepi.UTENTI_AGGIORNAMENTI";
+                _db.Esegue($"DENY SELECT ON {registro} TO [{_db.Utente}]");
+                VerificaInvarianza("Lettura registro negata", "20261203", valido, "errore SQL 229");
+                _db.Esegue($"GRANT SELECT ON {registro} TO [{_db.Utente}]");
+
+                // L'indice univoco è applicato anche da SqlBulkCopy senza CheckConstraints.
+                _db.Esegue("CREATE UNIQUE INDEX ux_prova ON tari_utenti_sepi.UTENTI(codice_soggetto)");
+                VerificaInvarianza("Rollback durante la copia", "20261203",
+                    valido.Replace("C0000003", "C0000001"), "inserimento dati fallito");
+                _db.Esegue("DROP INDEX ux_prova ON tari_utenti_sepi.UTENTI");
+
+                _db.Esegue($"DENY INSERT ON {registro} TO [{_db.Utente}]");
+                VerificaInvarianza("Rollback dopo la copia", "20261203", valido, "aggiornamento registro fallito");
+                _db.Esegue($"GRANT INSERT ON {registro} TO [{_db.Utente}]");
+
+                Carica("Riprova dello stesso lotto dopo rollback", "20261203", "C", 3, 3);
+            }
+            finally
+            {
+                Directory.Delete(_cartella, recursive: true);
+            }
+        }
+
+        private static string Csv(string prefisso, int quanti)
+        {
+            var testo = new StringBuilder(Intestazione);
+            for (int i = 1; i <= quanti; i++)
+            {
+                string[] campi = new string[30];
+                campi[0] = $"{prefisso}{i:D7}";
+                campi[1] = "Città ’Test’";
+                campi[29] = "0012,00";
+                testo.Append(string.Join(";", campi)).Append(";\n");
+            }
+            return testo.ToString();
+        }
+
+        private void Carica(string caso, string lotto, string prefisso, int quanti, int lotti)
+        {
+            Avvia(caso, lotto, Csv(prefisso, quanti), 0, "aggiornamento importato - " + lotto);
+            _db.VerificaCaricamento(lotto, prefisso, quanti, lotti);
+            Superato(caso, 0);
+        }
+
+        private void VerificaInvarianza(string caso, string lotto, string input, string messaggio, int atteso = 1)
+        {
+            string utenti = _db.Utenti();
+            string registro = _db.Registro();
+            string log = Avvia(caso, lotto, input, atteso, messaggio);
+            if (log.Contains("FINE AGGIORNAMENTO") || log.Contains("Rollback non riuscito"))
+                throw new InvalidDataException("Esito transazione inatteso.");
+            if (_db.Utenti() != utenti || _db.Registro() != registro)
+                throw new InvalidDataException("Contenuto di UTENTI o UTENTI_AGGIORNAMENTI modificato.");
+            Superato(caso, atteso);
+        }
+
+        private string Avvia(string caso, string lotto, string input, int atteso, string messaggio)
+        {
+            Console.WriteLine($"[TEST] {_argomenti} - {caso}");
+            File.Delete(Log);
+            foreach (string file in Directory.GetFiles(_cartella, "*.csv"))
+                File.Delete(file);
+            if (input != null)
+                File.WriteAllText(Path.Combine(_cartella, $"test_{lotto}_sepi.csv"), input, Encoding.GetEncoding(1252));
+
+            using var processo = Process.Start(new ProcessStartInfo(Eseguibile, _argomenti)
+            {
+                UseShellExecute = false,
+                WorkingDirectory = _cartella,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            });
+            var uscita = processo.StandardOutput.ReadToEndAsync();
+            var errori = processo.StandardError.ReadToEndAsync();
+            if (!processo.WaitForExit(60000))
+            {
+                processo.Kill();
+                processo.WaitForExit();
+                throw new InvalidDataException("Timeout dell'ETL.");
+            }
+
+            string log = File.Exists(Log) ? File.ReadAllText(Log) : "";
+            string console = uscita.Result + errori.Result;
+            if (console.Contains(_db.Password) || log.Contains(_db.Password))
+                throw new InvalidDataException("Credenziali nella diagnostica.");
+            string esito = atteso == 0 ? "CONCLUSIONE PROCEDURA" : "FALLIMENTO PROCEDURA";
+            if (processo.ExitCode != atteso || !log.Contains(messaggio) ||
+                !log.Contains(_argomenti == "-a" ? "| |" : "|P|"))
+                throw new InvalidDataException($"Exit code {processo.ExitCode} (atteso {atteso}), log inatteso. " +
+                    "Ultimo evento: " + UltimoEvento(log));
+            foreach (string testo in new[] { log, console })
+                if (!testo.Contains(esito) || Regex.Matches(testo, "CONCLUSIONE PROCEDURA|FALLIMENTO PROCEDURA").Count != 1)
+                    throw new InvalidDataException("Esito finale mancante o contraddittorio.");
+            return log;
+        }
+
+        private static string UltimoEvento(string log)
+        {
+            string[] righe = log.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            return Array.FindLast(righe, r => r.Contains("PROCEDURA - ")) ?? "nessun esito";
+        }
+
+        private void Superato(string caso, int codice)
+        {
+            _superati++;
+            Console.WriteLine($"[PASS] {_argomenti} - {caso} - exit {codice}");
+            string riepilogo = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
+            if (!string.IsNullOrEmpty(riepilogo))
+                File.AppendAllText(riepilogo, $"- ✅ {caso} (`{_argomenti}`, exit `{codice}`)\n");
+        }
+    }
+}

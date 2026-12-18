@@ -15,6 +15,8 @@ Le implementazioni di prova di `IDatabase` e `IUtenze` simulano l'accesso a SQL 
 
 ## Collaudo su Windows con SQL Server isolato
 
+Il [collaudo automatizzato P0.04-bis](../P0.04-bis/) copre gli scenari seguenti, salvo la perdita di connessione durante il commit, che rimane una prova separata.
+
 Usare esclusivamente dati sintetici e una configurazione di collaudo. Eseguire l'applicazione con `-a` e `-a -p`, leggere subito `$LASTEXITCODE` in PowerShell e confrontare log e contenuto di entrambe le tabelle prima e dopo ciascuna prova.
 
 | Scenario | Codice | Controllo |
