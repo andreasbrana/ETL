@@ -50,6 +50,7 @@
     <Compile Include="Classi\Eccezioni.cs" />
     <Compile Include="Classi\Log.cs" />
     <Compile Include="Classi\Utenze.cs" />
+    <Compile Include="Classi\Utenze.Commit.cs" />
     <Compile Include="Classi\Utilità.cs" />
     <Compile Include="Interfacce\IConfigurazione.cs" />
     <Compile Include="Interfacce\IDatabase.cs" />

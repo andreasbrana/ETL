@@ -126,7 +126,7 @@ namespace ETL.TariUtentiSepi.Tests
 
             if ((int)Valore("SELECT COUNT(*) FROM tari_utenti_sepi.UTENTI_AGGIORNAMENTI") != lotti ||
                 (int)Valore($@"SELECT COUNT(*) FROM tari_utenti_sepi.UTENTI_AGGIORNAMENTI
-                    WHERE aggiornamento = '{lotto}' AND cardinalita = {quanti} AND data_ora IS NOT NULL") != 1)
+                    WHERE aggiornamento = '{lotto}' AND cardinalita = {quanti} AND data_ora IS NOT NULL AND id_esecuzione IS NOT NULL") != 1)
                 throw new InvalidOperationException("Registro dei lotti o cardinalità errati.");
         }
     }

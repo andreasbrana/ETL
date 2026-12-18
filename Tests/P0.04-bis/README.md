@@ -1,8 +1,8 @@
 # P0.04-bis – Collaudo di integrazione automatizzato su SQL Server 2022
 
-**Fase 1 · Prerequisito P0.04 · Estensione P0.05**
+**Fase 1 · Prerequisito P0.04 · Estensioni P0.05 e P0.05-bis**
 
-Il collaudo esegue il binario Release di `ETL.TariUtentiSepi` con il parser e le transazioni reali. Confronta il codice restituito a Windows, la diagnostica e i dati persistiti. Un test negativo riesce solo se la procedura si ferma per la causa prevista e conserva lo stato delle tabelle.
+Il collaudo esegue il binario Release di `ETL.TariUtentiSepi` con il parser e le transazioni reali. Confronta il codice restituito a Windows, la diagnostica e i dati persistiti. Ogni prova negativa verifica la causa prevista e lo stato delle tabelle, inclusi i casi in cui il server ha già confermato la transazione.
 
 ## Esito iniziale P0.04-bis
 
@@ -18,7 +18,7 @@ Il [workflow](../../.github/workflows/integration-sql2022.yml) è separato dalla
 
 ## Criteri di accettazione
 
-I 12 scenari iniziali e i 10 di P0.05 si eseguono sia con `-a` sia con `-a -p`, su un database nuovo per ciascuna modalità. Sono richiesti **44 esiti conformi**. Ogni processo ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
+I 12 scenari iniziali, i 10 di P0.05 e i 9 di P0.05-bis si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **62 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
 
 | Prova | Codice ETL | Riscontro SQL |
 |---|---:|---|
@@ -35,7 +35,7 @@ I 12 scenari iniziali e i 10 di P0.05 si eseguono sia con `-a` sia con `-a -p`, 
 | Inserimento nel registro negato | 1 | Fallimento dopo la copia e ripristino dello snapshot |
 | Nuovo tentativo dello stesso lotto dopo il ripristino dei permessi | 0 | Tre utenti del terzo lotto e una sola registrazione aggiuntiva |
 
-Per il lotto già acquisito e per ogni errore, la suite confronta tutte le colonne delle righe di `UTENTI` e `UTENTI_AGGIORNAMENTI` prima e dopo l'esecuzione, inclusi ID, valori nulli e date. Per le acquisizioni verifica codici soggetto, testo Windows-1252 con accenti e apostrofi, superficie normalizzata, numero di utenti e registrazione del lotto con cardinalità e data.
+Per il lotto già acquisito e per ogni errore precedente al commit, la suite confronta tutte le colonne delle righe di `UTENTI` e `UTENTI_AGGIORNAMENTI` prima e dopo l'esecuzione, inclusi ID, valori nulli e date. Per le acquisizioni verifica codici soggetto, testo Windows-1252 con accenti e apostrofi, superficie normalizzata, numero di utenti e registrazione del lotto con cardinalità e data.
 
 ## P0.05 – Gestione della concorrenza e riconciliazione post-caricamento
 
@@ -58,6 +58,26 @@ Le quattro anomalie di riconciliazione sono provocate da trigger temporanei nel 
 
 Per le due prove concorrenti la sessione amministrativa trattiene il blocco applicativo. Prima di rilasciarlo verifica in `sys.dm_tran_locks` che **due sessioni distinte** attendano il blocco esclusivo della transazione. I processi condividono il file di log. Si controllano entrambi i codici di uscita, i due esiti in console e nel log comune, il contenuto finale e il numero di lotti registrati. Se la data precedente ottiene il blocco per prima, entrambi i caricamenti possono riuscire in ordine cronologico. Nell'ordine inverso il lotto più vecchio deve fallire.
 
+## P0.05-bis – Esito del commit
+
+Le [prove sul commit](EsitoCommit.cs) usano un secondo database temporaneo per ogni modalità. Nelle prove di guasto viene eseguito `Program.Esegue` dell'assembly Release. Il collaudo sostituisce solo l'invio del commit con un comando SQL controllabile e verifica il codice restituito a `Main`. Le altre prove lanciano il processo Windows. Il binario distribuito non espone opzioni di simulazione.
+
+| Prova | Codice ETL | Riscontro |
+|---|---:|---|
+| Registro senza la nuova colonna | 1 | Snapshot e storico invariati |
+| Migrazione eseguita due volte e duplicato storico | 0 | Data e cardinalità conservate, identificativo storico nullo |
+| Sessione interrotta prima del commit | 1 | Lotto assente, tabelle invariate, ripetizione ammessa |
+| Rilancio del lotto assente | 0 | Una sola pubblicazione |
+| Sessione interrotta dopo il commit | 1 | La nuova sessione ritrova lo stesso GUID e tre righe riconciliate |
+| Rilancio del lotto confermato | 0 | Duplicato senza scritture |
+| Login temporaneo disabilitato dopo il commit | 1 | Esito incerto con dati persistiti |
+| Stesso lotto e cardinalità con GUID diverso | 1 | Nessuna conferma attribuita al tentativo errato |
+| Divergenza fra registro e righe correnti | 1 | Esito incerto e nessuna nuova scrittura |
+
+Nelle due prove di disconnessione, la sessione amministrativa identifica la richiesta del login di prova sul database isolato e attende che raggiunga `WAITFOR` immediatamente prima o dopo `COMMIT TRANSACTION`. Interrompe quella sessione con `KILL` mentre il comando è ancora in corso. Il server esegue il commit reale solo nel secondo caso. La prova riproduce i due stati persistenti possibili senza dipendere dai tempi di rete.
+
+Negli ultimi tre casi il collaudo predispone lo stato SQL e simula l'errore del client. Per ciascun guasto verifica una sola chiamata di conferma, il messaggio specifico e l'assenza di falsi successi e credenziali nel log e in console.
+
 ## Isolamento
 
 - Il runner GitHub `windows-2022` installa SQL Server 2022 Express dal pacchetto Microsoft verificato con SHA-256. L'istanza locale `SEPITEST` usa memoria condivisa, con TCP e named pipe disabilitati.
@@ -65,4 +85,4 @@ Per le due prove concorrenti la sessione amministrativa trattiene il blocco appl
 - Una connessione Windows prepara il database e verifica i risultati. L'ETL usa un login SQL temporaneo dedicato. Il ruolo `db_ddladmin` serve per `DBCC CHECKIDENT` nel solo database di prova.
 - Il programma genera CSV sintetici, INI e log in una cartella temporanea. Al termine rimuove i file, il login e il database. Il workflow non pubblica artefatti e GitHub elimina la macchina virtuale.
 
-Restano da verificare separatamente la perdita di connessione durante il commit e il comportamento nell'ambiente operativo con i volumi effettivi.
+Restano da verificare separatamente il comportamento della rete e i volumi effettivi nell'ambiente operativo.

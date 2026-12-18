@@ -19,7 +19,7 @@ namespace ETL.TariUtentiSepi.Classi
     /// <summary>
     /// Classe delle Utenze.
     /// </summary>
-    internal class Utenze : IUtenze
+    internal partial class Utenze : IUtenze
     {
         #region Campi
         // Aggiornamento da elaborare
@@ -27,6 +27,7 @@ namespace ETL.TariUtentiSepi.Classi
 
         // Database dell'applicazione
         private readonly IDatabase _database;
+        private readonly Action<SqlTransaction> _conferma;
 
         private string SchemaSql => "[" + _database.Configurazione.SchemaTari.Replace("]", "]]") + "]";
         private string TabellaUtenti => SchemaSql + ".[UTENTI]";
@@ -51,11 +52,13 @@ namespace ETL.TariUtentiSepi.Classi
         /// <summary>
         /// Costruttore della classe Utenze.
         /// </summary>
-        /// <param name="configurazione"></param>Configurazione dell'applicazione.
-        /// <param name="database"></param>Database dell'applicazione.
-        /// <param name="aggiornamento"></param>Aggiornamento da elaborare.
         public Utenze(IDatabase database, string aggiornamento)
+            : this(database, aggiornamento, transazione => transazione.Commit()) { }
+
+        internal Utenze(IDatabase database, string aggiornamento, Action<SqlTransaction> conferma)
         {
+            _conferma = conferma ?? throw new ArgumentNullException(nameof(conferma));
+
             // Inizializza il database
             _database = database;
 
@@ -224,14 +227,16 @@ namespace ETL.TariUtentiSepi.Classi
             return (int)presenti;
         }
 
-        private void InserisceDatiAggiornamento(int cardinalita)
+        private void InserisceDatiAggiornamento(int cardinalita, Guid esecuzione)
         {
             try
             {
-                string sql = $"INSERT INTO {Registro} (aggiornamento, cardinalita) VALUES (@aggiornamento, @cardinalita)";
+                string sql = $@"INSERT INTO {Registro} (aggiornamento, cardinalita, id_esecuzione)
+                                VALUES (@aggiornamento, @cardinalita, @esecuzione)";
                 using SqlCommand comando = new(sql, _database.Connessione, _transazione);
                 comando.Parameters.Add("@aggiornamento", SqlDbType.Char, 8).Value = _aggiornamento;
                 comando.Parameters.Add("@cardinalita", SqlDbType.Int).Value = cardinalita;
+                comando.Parameters.Add("@esecuzione", SqlDbType.UniqueIdentifier).Value = esecuzione;
                 comando.ExecuteNonQuery();
             }
             catch (Exception causa)
@@ -240,14 +245,15 @@ namespace ETL.TariUtentiSepi.Classi
             }
         }
 
-        private void VerificaRegistrazione(int cardinalita)
+        private void VerificaRegistrazione(int cardinalita, Guid esecuzione)
         {
             // Una SELECT separata osserva anche gli effetti di eventuali trigger.
-            string sql = $"SELECT cardinalita FROM {Registro} WHERE aggiornamento = @aggiornamento";
+            string sql = $"SELECT cardinalita, id_esecuzione FROM {Registro} WHERE aggiornamento = @aggiornamento";
             using SqlCommand comando = new(sql, _database.Connessione, _transazione);
             comando.Parameters.Add("@aggiornamento", SqlDbType.Char, 8).Value = _aggiornamento;
             using SqlDataReader lettore = comando.ExecuteReader();
-            if (!lettore.Read() || lettore.IsDBNull(0) || lettore.GetInt32(0) != cardinalita || lettore.Read())
+            if (!lettore.Read() || lettore.IsDBNull(0) || lettore.GetInt32(0) != cardinalita ||
+                lettore.IsDBNull(1) || lettore.GetGuid(1) != esecuzione || lettore.Read())
                 throw new ErroreProcedura(
                     $"riconciliazione registro fallita per il lotto {_aggiornamento}, attesa una registrazione con cardinalità {cardinalita}");
         }
@@ -524,7 +530,7 @@ namespace ETL.TariUtentiSepi.Classi
         #endregion
 
         #region Concorrenza
-        private void AcquisisceBlocco()
+        private void AcquisisceBlocco(SqlTransaction transazione)
         {
             // Il nome del lock è binario. L'ID SQL identifica la stessa tabella anche
             // con grafie diverse dello schema e per lotti di date diverse.
@@ -536,7 +542,7 @@ namespace ETL.TariUtentiSepi.Classi
                 EXEC @esito = sys.sp_getapplock @Resource = @risorsa, @DbPrincipal = 'public',
                     @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;
                 SELECT @esito;";
-            using SqlCommand comando = new(sql, _database.Connessione, _transazione);
+            using SqlCommand comando = new(sql, transazione.Connection, transazione);
             comando.Parameters.Add("@tabella", SqlDbType.NVarChar, 300).Value = TabellaUtenti;
             object esito = comando.ExecuteScalar();
             if (esito is -1)
@@ -624,53 +630,60 @@ namespace ETL.TariUtentiSepi.Classi
         public (EsitoImportazione Esito, int Cardinalita) SovrascriveDati()
         {
             VerificaDatiValidati();
+            Guid esecuzione = Guid.NewGuid();
+            int cardinalita = 0;
+            bool commitAvviato = false;
 
-            using (SqlTransaction transazione = _database.Connessione.BeginTransaction())
+            try
             {
+                using SqlTransaction transazione = _database.Connessione.BeginTransaction();
                 _transazione = transazione;
                 try
                 {
-                    AcquisisceBlocco();
+                    AcquisisceBlocco(transazione);
                     if (LottoGiaPubblicato())
                     {
-                        _transazione.Commit();
+                        transazione.Commit();
                         return (EsitoImportazione.GiaAcquisito, 0);
                     }
 
+                    VerificaSchemaRegistro();
                     VerificaCardinalita();
                     CancellaDati();
                     InserisceDati();
-                    int cardinalita = VerificaRigheCaricate();
-                    InserisceDatiAggiornamento(cardinalita);
-                    VerificaRegistrazione(cardinalita);
-                    // Anche la scrittura del registro può attivare un trigger su UTENTI.
+                    cardinalita = VerificaRigheCaricate();
+                    InserisceDatiAggiornamento(cardinalita, esecuzione);
+                    VerificaRegistrazione(cardinalita, esecuzione);
                     VerificaRigheCaricate();
-
-                    _transazione.Commit();
-                    return (EsitoImportazione.Importato, cardinalita);
                 }
                 catch (Exception erroreCaricamento)
                 {
                     try
                     {
-                        _transazione.Rollback();
+                        transazione.Rollback();
                     }
                     catch (Exception erroreRollback)
                     {
-                        // Non dare per certo l'annullamento e conservare entrambe le cause.
                         throw new ErroreProcedura(
                             $"{ErroreProcedura.Descrive(erroreCaricamento)}. Rollback non riuscito, verificare il lotto {_aggiornamento}",
                             new AggregateException(erroreCaricamento, erroreRollback));
                     }
-
                     throw;
                 }
-                // Esegue indipendentemente dal successo o dal fallimento delle operazioni di sovrascrittura dei dati.
-                finally
-                {
-                    // Pulisce il riferimento alla transazione
-                    _transazione = null;
-                }
+
+                // Da qui in poi un errore non dimostra che SQL Server abbia annullato la scrittura.
+                commitAvviato = true;
+                _conferma(transazione);
+                return (EsitoImportazione.Importato, cardinalita);
+            }
+            catch (Exception errore) when (commitAvviato)
+            {
+                // Il using ha già rilasciato la transazione originale.
+                throw DiagnosticaCommit(esecuzione, cardinalita, errore);
+            }
+            finally
+            {
+                _transazione = null;
             }
         }
         #endregion

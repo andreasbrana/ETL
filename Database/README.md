@@ -29,6 +29,8 @@ Database/
 │   ├── CreazioneSchema.sql
 │   ├── CreazioneTabelle.sql
 │   └── CreazioneStoredProcedure.sql
+├── Migrazioni/
+│   └── P0.05-bis.sql
 └── README.md
 ```
 
@@ -39,6 +41,7 @@ La cartella `DDL` (Data Definition Language) contiene gli script per la definizi
 | [CreazioneSchema.sql](DDL/CreazioneSchema.sql) | Crea lo schema applicativo e la relativa proprietà estesa. |
 | [CreazioneTabelle.sql](DDL/CreazioneTabelle.sql) | Crea tabelle, chiavi primarie, indici, vincoli e proprietà estese. |
 | [CreazioneStoredProcedure.sql](DDL/CreazioneStoredProcedure.sql) | Verifica i prerequisiti per le stored procedure, ancora in fase di sviluppo. |
+| [P0.05-bis.sql](Migrazioni/P0.05-bis.sql) | Aggiunge l'identificativo del tentativo ai database esistenti. |
 
 ## 4. Modello dei dati
 
@@ -78,6 +81,7 @@ La tabella `[tari_utenti_sepi].[UTENTI_AGGIORNAMENTI]` registra i lotti di aggio
 | `aggiornamento` | `char(8)` | No | Identificativo univoco del lotto. |
 | `cardinalita` | `int` | Sì | Numero di record elaborati o caricati. |
 | `data_ora` | `datetime2(7)` | No | Data e ora di registrazione del lotto. |
+| `id_esecuzione` | `uniqueidentifier` | Sì | GUID del tentativo di pubblicazione. Le registrazioni storiche restano a `NULL`. |
 
 La chiave primaria clustered `pk_UTENTI_AGGIORNAMENTI` impedisce di registrare due lotti con lo stesso valore di `aggiornamento`. L'ETL valida le date dei lotti nel formato `yyyyMMdd` e ne usa l'ordine cronologico per evitare di sovrascrivere uno snapshot più recente. La tabella non verifica la validità della data contenuta nel codice.
 
@@ -145,9 +149,27 @@ L'atomicità riguarda il singolo script. Se la creazione delle tabelle fallisce,
 | Codice | Descrizione |
 |---:|---|
 | `51000` | Requisiti di sistema o dipendenze applicative non soddisfatti. |
+| `51001` | Colonna `id_esecuzione` incompatibile con P0.05-bis. |
 | `51002` | Presenza di oggetti rilevati dai controlli di prima installazione. |
 
 Gli errori nativi di SQL Server mantengono il proprio codice identificativo.
+
+### 7.6 Aggiornamento P0.05-bis
+
+Per un database creato prima di P0.05-bis, incluso quello di `v1.1.0-alpha.2`, usare [P0.05-bis.sql](Migrazioni/P0.05-bis.sql). La prima installazione contiene già la colonna.
+
+1. Fermare le esecuzioni ETL e selezionare in SSMS il database di destinazione con un account abilitato alla modifica dello schema.
+2. Eseguire la migrazione. Lo script aggiunge `id_esecuzione uniqueidentifier NULL` e la proprietà descrittiva. Non riscrive le registrazioni precedenti. È ripetibile e segnala eventuali tipi incompatibili.
+3. Verificare che la query seguente restituisca una sola riga con tipo `uniqueidentifier` e `is_nullable = 1`. Riavviare l'ETL aggiornato dopo la verifica.
+
+```sql
+SELECT name, TYPE_NAME(user_type_id) AS tipo, is_nullable
+FROM sys.columns
+WHERE object_id = OBJECT_ID(N'tari_utenti_sepi.UTENTI_AGGIORNAMENTI')
+  AND name = N'id_esecuzione';
+```
+
+L'ETL verifica la colonna prima di cancellare lo snapshot e non esegue DDL. È possibile tornare al binario precedente mantenendo la colonna facoltativa. Rimuoverla farebbe perdere gli identificativi già raccolti.
 
 ## 8. Verifica dell'installazione
 
