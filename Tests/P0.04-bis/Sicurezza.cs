@@ -2,6 +2,7 @@ using System;
 using System.Data.SqlClient;
 using System.IO;
 using ETL.TariUtentiSepi.Classi;
+using static ETL.TariUtentiSepi.Tests.FlussoSintetico;
 
 namespace ETL.TariUtentiSepi.Tests
 {

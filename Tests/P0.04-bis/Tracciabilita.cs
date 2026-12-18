@@ -1,8 +1,8 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Text.RegularExpressions;
+using static ETL.TariUtentiSepi.Tests.FlussoSintetico;
 
 namespace ETL.TariUtentiSepi.Tests
 {
@@ -80,8 +80,8 @@ namespace ETL.TariUtentiSepi.Tests
             try
             {
                 File.WriteAllText(Ini, ini.Replace("prefisso=test_", "prefisso=" + Riservato));
-                File.WriteAllText(Path.Combine(_cartella, Riservato + "20261202_sepi.csv"),
-                    Csv("B", 2) + "\n" + Riservato + ";\n", Encoding.GetEncoding(1252));
+                Consegna(Path.Combine(_cartella, Riservato + "20261202_sepi.csv"), "20261202",
+                    Csv("B", 2) + "\n" + Riservato + ";\n");
                 var errore = EsegueProcesso();
                 string traccia = EventiDi(LeggeLog(), IdEsecuzione(errore.Testo));
                 VerificaTraccia(traccia, errore.Testo, 1);

@@ -1,0 +1,162 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using ETL.TariUtentiSepi.Classi;
+using static ETL.TariUtentiSepi.Tests.FlussoSintetico;
+
+namespace ETL.TariUtentiSepi.Tests
+{
+    internal static partial class Program
+    {
+        private static IEnumerable<(string Nome, Action<Prova> Esegue)> ProveConsegna()
+        {
+            const string solo = "modalita_consegna=solo_csv";
+            const string passi = "connessione registro-" + Ultimo + " rilascio";
+            static void Configura(Prova p, string opzioni)
+            {
+                string testo = File.ReadAllText(p.Ini).Replace("separatore_terminale_csv=false",
+                    "separatore_terminale_csv=true\n" + opzioni);
+                File.WriteAllText(p.Ini, testo);
+            }
+
+            static void Prepara(Prova p, string opzioni = "", int record = 3)
+            {
+                Configura(p, opzioni);
+                File.WriteAllText(p.FileLotto, Csv("A", record));
+                File.SetLastWriteTimeUtc(p.FileLotto, DateTime.UtcNow.AddMinutes(-5));
+            }
+
+            static Utenze Lettore(Prova p, Esecuzione traccia)
+            {
+                p.Db.Configurazione = new Configurazione(p.Ini);
+                VerificaCondizione(p.Db.Configurazione.Legge(out _), "configurazione di prova respinta");
+                return new Utenze(p.Db, Ultimo, traccia);
+            }
+
+            static void Rifiuta(Prova p, string errore)
+            {
+                p.Verifica(1, passi, errore, "-a -p", parserReale: true);
+                VerificaCondizione(p.Output.Contains("categoria=IntegritaSorgente") &&
+                    !p.Output.Contains("inizio scrittura") && p.Output.Contains(" caricate=0 "), "caricamento non bloccato");
+            }
+
+            foreach (var caso in new (string Nome, string Opzioni)[]
+            {
+                ("modalità vuota", "modalita_consegna="),
+                ("modalità sconosciuta", "modalita_consegna=" + Riservato),
+                ("modalità duplicata", solo + "\nMODALITA_CONSEGNA=manifest"),
+                ("sezione duplicata", solo + "\n[aggiornamenti]\nmodalita_consegna=manifest"),
+                ("attesa senza solo_csv", "stabilita_csv_secondi=60"),
+                ("attesa nulla", solo + "\nstabilita_csv_secondi=0"),
+                ("attesa negativa", solo + "\nstabilita_csv_secondi=-1"),
+                ("attesa duplicata", solo + "\nstabilita_csv_secondi=1\nstabilita_csv_secondi=2")
+            })
+                yield return ("Consegna INI rifiutata, " + caso.Nome, p =>
+                {
+                    Configura(p, caso.Opzioni);
+                    p.Verifica(1, "", "categoria=Configurazione", logAtteso: false);
+                });
+
+            yield return ("Manifest predefinito assente, nessun ripiego sul lotto precedente", p =>
+            {
+                p.CreaLotti();
+                Prepara(p);
+                Rifiuta(p, "manifest del lotto assente");
+            });
+            yield return ("UTF-8 con BOM, CRLF e righe bianche inclusi nell'impronta", p =>
+            {
+                Prepara(p, "modalita_consegna=manifest");
+                File.WriteAllText(p.FileLotto, Csv("A", 500).Replace("\n", "\r\n\r\n"), new UTF8Encoding(true));
+                File.WriteAllText(p.FileLotto + ".manifest", Manifest(Ultimo, File.ReadAllBytes(p.FileLotto), 500)
+                    .Replace("\n", "\r\n"));
+                Esecuzione traccia = new();
+                Lettore(p, traccia).OttieneDati();
+                VerificaCondizione(traccia.ConManifest == true && traccia.Validate == 500, "conteggio UTF-8 inatteso");
+            });
+            yield return ("Windows-1252 e SHA-256 esadecimale minuscolo", p =>
+            {
+                Prepara(p);
+                File.WriteAllText(p.Ini, File.ReadAllText(p.Ini).Replace("utf-8", "windows-1252"));
+                Consegna(p.FileLotto, Ultimo, Csv("A", 2));
+                string file = p.FileLotto + ".manifest";
+                File.WriteAllText(file, File.ReadAllText(file).TrimEnd().ToLowerInvariant().Replace("sepi1", "SEPI1"));
+                Esecuzione traccia = new();
+                Lettore(p, traccia).OttieneDati();
+                VerificaCondizione(traccia.ConManifest == true && traccia.Validate == 2, "conteggio Windows-1252 inatteso");
+            });
+            yield return ("CSV troncato dopo 95 record su 100", p =>
+            {
+                Prepara(p, record: 95);
+                File.WriteAllText(p.FileLotto + ".manifest", Manifest(Ultimo, Encoding.UTF8.GetBytes(Csv("A", 100)), 100));
+                Rifiuta(p, "dimensione CSV diversa");
+            });
+            yield return ("CSV integro ma 95 record contro 100 attesi, dati invalidati", p =>
+            {
+                Prepara(p, record: 95);
+                File.WriteAllText(p.FileLotto + ".manifest", Manifest(Ultimo, File.ReadAllBytes(p.FileLotto), 100));
+                Rifiuta(p, "attesi=100, validati=95");
+                Utenze utenze = Lettore(p, new Esecuzione());
+                try { utenze.OttieneDati(); }
+                catch (ErroreProcedura) { }
+                try { utenze.SovrascriveDati(); }
+                catch (ErroreProcedura) { return; }
+                throw new Exception("dati parziali riutilizzati");
+            });
+            yield return ("CSV cambiato a parità di byte e record", p =>
+            {
+                Prepara(p);
+                File.WriteAllText(p.FileLotto + ".manifest", Manifest(Ultimo, Encoding.UTF8.GetBytes(Csv("B", 3)), 3));
+                Rifiuta(p, "SHA-256 del CSV diverso");
+            });
+            yield return ("Manifest di un altro lotto", p =>
+            {
+                Prepara(p);
+                File.WriteAllText(p.FileLotto + ".manifest", Manifest("20261216", File.ReadAllBytes(p.FileLotto), 3));
+                Rifiuta(p, "lotto del manifest");
+            });
+            string valido = Manifest(Ultimo, new byte[] { 1 }, 3);
+            foreach (var caso in new (string Nome, string Testo)[]
+            {
+                ("vuoto", ""), ("sovradimensionato", new string('A', 129)), ("due righe", valido + Riservato),
+                ("record zero", valido.Replace(";3;", ";0;")), ("overflow", valido.Replace(";3;", ";2147483648;")),
+                ("impronta non esadecimale", valido.Substring(0, valido.Length - 2) + "G"),
+                ("versione non supportata", valido.Replace("SEPI1", "SEPI2"))
+            })
+                yield return ("Nessun ripiego in solo_csv con manifest " + caso.Nome, p =>
+                {
+                    Prepara(p, solo);
+                    File.WriteAllText(p.FileLotto + ".manifest", caso.Testo);
+                    Rifiuta(p, "manifest");
+                });
+
+            yield return ("Solo CSV esplicito, file stabile e manifest assente", p =>
+            {
+                Prepara(p, solo);
+                Esecuzione traccia = new();
+                Lettore(p, traccia).OttieneDati();
+                VerificaCondizione(traccia.ConManifest == false && traccia.Validate == 3 &&
+                    p.Db.Configurazione.StabilitaSoloCsvSecondi == 60, "modalità transitoria inattesa");
+            });
+            yield return ("Solo CSV, attesa configurata non trascorsa", p =>
+            {
+                Prepara(p, solo + "\nstabilita_csv_secondi=900");
+                Rifiuta(p, "CSV non ancora stabile");
+            });
+            yield return ("Solo CSV, modifica futura", p =>
+            {
+                Prepara(p, solo);
+                File.SetLastWriteTimeUtc(p.FileLotto, DateTime.UtcNow.AddHours(1));
+                Rifiuta(p, "CSV non ancora stabile");
+            });
+            yield return ("Solo CSV, manifest presente prevale", p =>
+            {
+                Prepara(p, solo);
+                File.WriteAllText(p.FileLotto + ".manifest", Manifest(Ultimo, File.ReadAllBytes(p.FileLotto), 3));
+                Esecuzione traccia = new();
+                Lettore(p, traccia).OttieneDati();
+                VerificaCondizione(traccia.ConManifest == true, "manifest ignorato");
+            });
+        }
+    }
+}

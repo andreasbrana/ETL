@@ -5,18 +5,12 @@ using System.IO;
 using System.Text;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using static ETL.TariUtentiSepi.Tests.FlussoSintetico;
 
 namespace ETL.TariUtentiSepi.Tests
 {
     internal sealed partial class Program
     {
-        private const string Intestazione =
-            "Codice soggetto;Cognome/Denominazione;Nome;Codice Fiscale;Partita IVA;Indirizzo residenza;" +
-            "Comune residenza;CAP residenza;Provincia residenza;U.I.;Specie;Denominazione via;Civico;Bis;" +
-            "CAP U.I.;Domestica/Non domestica;Data inizio occupazione;Data fine occupazione;Codice tessera;" +
-            "Tessera piattaforma;Codice via;Categoria;SubCategoria;Descrizione categoria;Foglio;Numero;" +
-            "Subalterno;NCF;Fonte aggiornamento NCF;Superficie;\n";
-
         private readonly DatabaseDiProva _db;
         private readonly string _argomenti;
         private readonly string _cartella = Path.Combine(Path.GetTempPath(), "SEPi-" + Guid.NewGuid().ToString("N"));
@@ -45,7 +39,8 @@ namespace ETL.TariUtentiSepi.Tests
                 foreach (string argomenti in new[] { "-a", "-a -p" })
                 {
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve());
-                    DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(proveCommit: true));
+                    DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP005Bis()));
+                    DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP008()));
                 }
 
                 Console.WriteLine($"Integrazione ETL e sicurezza - {_superati} prove superate.");
@@ -66,7 +61,7 @@ namespace ETL.TariUtentiSepi.Tests
             }
         }
 
-        private void EsegueProve(bool proveCommit = false)
+        private void EsegueProve(Action<Program> gruppo = null)
         {
             Directory.CreateDirectory(_cartella);
             try
@@ -103,9 +98,9 @@ autenticazione=sql
 utente={_db.Utente}
 file_password=test.dpapi");
 
-                if (proveCommit)
+                if (gruppo != null)
                 {
-                    VerificaP005Bis();
+                    gruppo(this);
                     return;
                 }
 
@@ -151,20 +146,6 @@ file_password=test.dpapi");
             }
         }
 
-        private static string Csv(string prefisso, int quanti)
-        {
-            var testo = new StringBuilder(Intestazione);
-            for (int i = 1; i <= quanti; i++)
-            {
-                string[] campi = new string[30];
-                campi[0] = $"{prefisso}{i:D7}";
-                campi[1] = "Città ’Test’";
-                campi[29] = "0012,00";
-                testo.Append(string.Join(";", campi)).Append(";\n");
-            }
-            return testo.ToString();
-        }
-
         private void Carica(string caso, string lotto, string prefisso, int quanti, int lotti)
         {
             string log = Avvia(caso, lotto, Csv(prefisso, quanti), 0, "aggiornamento importato - " + lotto);
@@ -195,6 +176,11 @@ file_password=test.dpapi");
             Console.WriteLine($"[TEST] {_argomenti} - {caso}");
             File.Delete(Log);
             PreparaCsv(lotto, input);
+            return VerificaProcesso(atteso, messaggio);
+        }
+
+        private string VerificaProcesso(int atteso, string messaggio)
+        {
             var risultato = EsegueProcesso();
             string log = LeggeLog();
             if (risultato.Codice != atteso || !log.Contains(messaggio) ||
@@ -216,8 +202,10 @@ file_password=test.dpapi");
         {
             foreach (string file in Directory.GetFiles(_cartella, "*.csv"))
                 File.Delete(file);
+            foreach (string file in Directory.GetFiles(_cartella, "*.csv.manifest"))
+                File.Delete(file);
             if (input != null)
-                File.WriteAllText(Path.Combine(_cartella, $"test_{lotto}_sepi.csv"), input, Encoding.GetEncoding(1252));
+                Consegna(Path.Combine(_cartella, $"test_{lotto}_sepi.csv"), lotto, input);
         }
 
         private (int Codice, string Testo) EsegueProcesso()

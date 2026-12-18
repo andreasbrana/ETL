@@ -38,7 +38,12 @@ namespace ETL.TariUtentiSepi.Classi
             esecuzione.Fase = Fase.Lettura;
             IUtenze utenze = _creaUtenze(_database, lotto, esecuzione);
             utenze.OttieneDati();
-            _log.Registra("fine lettura utenze");
+            _log.Registra(esecuzione.ConManifest switch
+            {
+                true => "fine lettura utenze - dimensione, SHA-256 e conteggio verificati",
+                false => "fine lettura utenze - AVVISO solo_csv, garanzie ridotte, completezza non verificabile",
+                null => "fine lettura utenze"
+            });
 
             _log.Registra("inizio scrittura utenze");
             esecuzione.Fase = Fase.Caricamento;

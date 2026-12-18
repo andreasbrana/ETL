@@ -17,7 +17,11 @@ P0.06 aggiunge 13 casi per le due modalità di autenticazione. Verificano la pro
 
 ## P0.07 – Tracciabilità
 
-Le 48 prove includono cinque nuovi casi dedicati a GUID distinti per lo stesso lotto, nome file riservato, argomenti errati, registro inaccessibile e rilascio fallito dopo il commit. Per ogni avvio di importazione la suite verifica anche la durata non decrescente, l'identificativo comune fra console e log, il riepilogo, la categoria in caso di errore e l'assenza di percorsi o valori riservati. Con il log indisponibile dopo il commit, il riepilogo su standard error deve conservare il numero di righe pubblicate.
+P0.07 aggiunge cinque casi dedicati a GUID distinti per lo stesso lotto, nome file riservato, argomenti errati, registro inaccessibile e rilascio fallito dopo il commit. Per ogni avvio di importazione la suite verifica anche la durata non decrescente, l'identificativo comune fra console e log, il riepilogo, la categoria in caso di errore e l'assenza di percorsi o valori riservati. Con il log indisponibile dopo il commit, il riepilogo su standard error deve conservare il numero di righe pubblicate.
+
+## P0.08 – Consegna e integrità del CSV
+
+Le [26 prove aggiuntive](ConsegnaCsv.cs) portano la suite a 74 casi. Verificano la configurazione delle due modalità, la lettura del manifest, i conteggi, i byte originali UTF-8 con BOM o Windows-1252 e il rifiuto delle alterazioni. Le prove controllano anche l'assenza di scritture dopo una validazione fallita e il divieto di ripiego su `solo_csv` con un manifest errato. Nessuna prova deve utilizzare file di produzione.
 
 ## Collaudo su Windows con SQL Server isolato
 

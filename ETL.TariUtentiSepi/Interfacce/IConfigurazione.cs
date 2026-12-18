@@ -58,6 +58,9 @@ namespace ETL.TariUtentiSepi.Classi
         /// </summary>
         decimal? RiduzioneMassimaCardinalitaPercentuale { get; }
 
+        /// <summary>Età minima del CSV senza manifest. Null richiede il manifest.</summary>
+        int? StabilitaSoloCsvSecondi { get; }
+
         /// <summary>
         /// Schema TARI.
         /// </summary>

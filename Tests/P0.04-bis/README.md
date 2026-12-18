@@ -1,6 +1,6 @@
 # P0.04-bis – Collaudo di integrazione automatizzato su SQL Server 2022
 
-**Fase 1 · Prerequisito P0.04 · Estensioni P0.05, P0.05-bis, P0.06 e P0.07**
+**Fase 1 · Prerequisito P0.04 · Estensioni P0.05, P0.05-bis, P0.06, P0.07 e P0.08**
 
 Il collaudo esegue il binario Release di `ETL.TariUtentiSepi` con il parser e le transazioni reali. Confronta il codice restituito a Windows, la diagnostica e i dati persistiti. Ogni prova negativa verifica la causa prevista e lo stato delle tabelle, inclusi i casi in cui il server ha già confermato la transazione.
 
@@ -18,7 +18,7 @@ Il [workflow](../../.github/workflows/integration-sql2022.yml) è separato dalla
 
 ## Criteri di accettazione
 
-I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis, gli 8 di P0.06 e i 2 di P0.07 si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **82 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
+I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis, gli 8 di P0.06, i 2 di P0.07 e i 15 di P0.08 si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **112 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
 
 | Prova | Codice ETL | Riscontro SQL |
 |---|---:|---|
@@ -105,6 +105,22 @@ Le [prove di tracciabilità](Tracciabilita.cs) aggiungono due scenari per modali
 | Due righe valide, una riga bianca e una non valida | Codice 1, categoria `Validazione`, tre righe lette, due validate, nessuna pubblicata e una scartata. Il nome file libero compare solo come impronta. Le tabelle restano invariate. |
 
 Le prove esistenti confrontano il GUID di console e log con `id_esecuzione` per ogni pubblicazione. Nelle prove concorrenti separano i log per GUID e verificano l'attribuzione delle righe, anche con due processi sullo stesso lotto. Il riepilogo distingue rollback, commit confermato dopo la riconnessione e risultato incerto. Il collaudo verifica anche che la diagnostica escluda valori sintetici riservati, login, password e percorsi locali.
+
+## P0.08 – Consegna e integrità del CSV
+
+Le [prove di consegna](ConsegnaCsv.cs) utilizzano un terzo database temporaneo per ogni modalità di avvio. Le prove precedenti usano un [generatore di lotti sintetici](../FlussoSintetico.cs) indipendente dal codice applicativo.
+
+| Scenari | Riscontro |
+|---|---|
+| Primo lotto di 100 record | Pubblicazione con manifest e soglia del 10% |
+| Manifest obbligatorio assente o riferito a un'altra data | Codice 1 anche in presenza di un CSV precedente valido |
+| 95 righe su 100, conteggio errato a SHA-256 coerente, contenuto alterato a dimensione invariata | Tre rifiuti prima dell'avvio della scrittura |
+| Riprova con lo script del produttore e rilancio senza manifest | Pubblicazione del lotto corretto, protezione del manifest dalla sovrascrittura, duplicato senza modifiche |
+| Modalità transitoria con manifest malformato o bloccato, scrittore attivo o CSV recente | Quattro rifiuti con tabelle invariate |
+| Modalità transitoria senza manifest, riduzione con soglia 0 | Blocco per cardinalità, anche se il CSV è stabile |
+| CSV stabile e successivo lotto con manifest | Avviso di garanzie ridotte nel primo caso. Verifica del manifest nel secondo |
+
+Per ogni rifiuto si confrontano interamente le due tabelle e si verifica il codice 1. Il test di stabilità usa tempi di modifica controllati. Lo script PowerShell riceve il conteggio previsto dallo scenario e opera esclusivamente su dati sintetici.
 
 ## Isolamento
 
