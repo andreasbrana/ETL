@@ -10,7 +10,7 @@ namespace ETL.TariUtentiSepi.Tests
     // utilizza esclusivamente un login SQL separato, senza privilegi di server.
     internal sealed class DatabaseDiProva
     {
-        public const string Server = @"lpc:.\SEPITEST";
+        public static string Server => $@"lpc:{Environment.MachineName}\SEPITEST";
         private readonly SqlConnection _connessione;
         public string Nome { get; } = "Collaudo_" + Guid.NewGuid().ToString("N");
         public string Utente => "etl_" + Nome;
@@ -22,13 +22,13 @@ namespace ETL.TariUtentiSepi.Tests
             byte[] casuali = new byte[24];
             using (var generatore = RandomNumberGenerator.Create())
                 generatore.GetBytes(casuali);
-            Password = "T9!" + Convert.ToBase64String(casuali);
+            Password = "T9!;=à" + Convert.ToBase64String(casuali);
         }
 
         public static void Collauda(Action<DatabaseDiProva> prova)
         {
             using var connessione = new SqlConnection(
-                $@"Data Source={Server};Initial Catalog=master;Integrated Security=SSPI;Pooling=False");
+                $@"Data Source={Server};Initial Catalog=master;Integrated Security=SSPI;Pooling=False;Encrypt=True;TrustServerCertificate=False");
             connessione.Open();
             var db = new DatabaseDiProva(connessione);
             db.Esegue(@"
@@ -80,13 +80,9 @@ namespace ETL.TariUtentiSepi.Tests
                         Esegue(batch);
             }
 
-            // DBCC CHECKIDENT richiede db_ddladmin sul database isolato.
             Esegue($@"
                 CREATE USER [{Utente}] FOR LOGIN [{Utente}];
-                ALTER ROLE db_ddladmin ADD MEMBER [{Utente}];
-                GRANT VIEW DEFINITION ON SCHEMA::tari_utenti_sepi TO [{Utente}];
-                GRANT SELECT, INSERT, DELETE ON tari_utenti_sepi.UTENTI TO [{Utente}];
-                GRANT SELECT, INSERT ON tari_utenti_sepi.UTENTI_AGGIORNAMENTI TO [{Utente}];");
+                ALTER ROLE etl_tari_caricamento ADD MEMBER [{Utente}];");
         }
 
         public void Esegue(string sql)

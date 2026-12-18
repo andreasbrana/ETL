@@ -3,6 +3,7 @@ using System.Data.SqlClient;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
 namespace ETL.TariUtentiSepi.Tests
@@ -73,6 +74,16 @@ namespace ETL.TariUtentiSepi.Tests
                 string origine = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Path.GetFileName(Eseguibile));
                 File.Copy(origine, Eseguibile);
                 File.Copy(origine + ".config", Eseguibile + ".config");
+                byte[] password = Encoding.Unicode.GetBytes(_db.Password);
+                try
+                {
+                    File.WriteAllBytes(Path.Combine(_cartella, "test.dpapi"),
+                        ProtectedData.Protect(password, null, DataProtectionScope.CurrentUser));
+                }
+                finally
+                {
+                    Array.Clear(password, 0, password.Length);
+                }
                 File.WriteAllText(Ini, $@"[LOG]
 file={Log}
 [AGGIORNAMENTI]
@@ -88,8 +99,9 @@ riduzione_massima_cardinalita_percentuale=25
 server={DatabaseDiProva.Server}
 nome={_db.Nome}
 schema=tari_utenti_sepi
+autenticazione=sql
 utente={_db.Utente}
-password={_db.Password}");
+file_password=test.dpapi");
 
                 if (proveCommit)
                 {
@@ -112,9 +124,9 @@ password={_db.Password}");
                 const string registro = "tari_utenti_sepi.UTENTI_AGGIORNAMENTI";
                 _db.Esegue($"DENY SELECT ON {registro} TO [{_db.Utente}]");
                 VerificaInvarianza("Lettura registro negata", "20261203", valido, "errore SQL 229");
-                _db.Esegue($"GRANT SELECT ON {registro} TO [{_db.Utente}]");
+                _db.Esegue($"REVOKE SELECT ON {registro} FROM [{_db.Utente}]");
 
-                // L'indice univoco è applicato anche da SqlBulkCopy senza CheckConstraints.
+                // L'indice forza un errore durante la copia massiva.
                 _db.Esegue("CREATE UNIQUE INDEX ux_prova ON tari_utenti_sepi.UTENTI(codice_soggetto)");
                 VerificaInvarianza("Rollback durante la copia", "20261203",
                     valido.Replace("C0000003", "C0000001"), "inserimento dati fallito");
@@ -122,7 +134,7 @@ password={_db.Password}");
 
                 _db.Esegue($"DENY INSERT ON {registro} TO [{_db.Utente}]");
                 VerificaInvarianza("Rollback dopo la copia", "20261203", valido, "aggiornamento registro fallito");
-                _db.Esegue($"GRANT INSERT ON {registro} TO [{_db.Utente}]");
+                _db.Esegue($"REVOKE INSERT ON {registro} FROM [{_db.Utente}]");
 
                 Carica("Riprova dello stesso lotto dopo rollback", "20261203", "C", 3, 3);
 

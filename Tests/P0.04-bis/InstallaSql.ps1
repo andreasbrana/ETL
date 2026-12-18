@@ -37,3 +37,30 @@ if ($setup.ExitCode -notin 0, 3010) {
     throw "Installazione SQL Server fallita ($($setup.ExitCode))."
 }
 (Get-Service -Name 'MSSQL$SEPITEST').WaitForStatus('Running', [TimeSpan]::FromMinutes(2))
+
+# Certificato temporaneo limitato alla VM effimera. L'ETL verifica catena e nome.
+$istanza = Get-ItemPropertyValue 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL' -Name SEPITEST
+$rete = "HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\$istanza\MSSQLServer\SuperSocketNetLib"
+$nomi = @($env:COMPUTERNAME, 'localhost', [Net.Dns]::GetHostEntry('').HostName) | Select-Object -Unique
+$opzioni = @{
+    DnsName = $nomi
+    CertStoreLocation = 'Cert:\LocalMachine\My'
+    Provider = 'Microsoft RSA SChannel Cryptographic Provider'
+    KeySpec = 'KeyExchange'
+    KeyLength = 2048
+    KeyUsage = @('DigitalSignature', 'KeyEncipherment')
+    HashAlgorithm = 'SHA256'
+    NotAfter = (Get-Date).AddDays(1)
+}
+$certificato = New-SelfSignedCertificate @opzioni
+$chiave = Join-Path "$env:ProgramData\Microsoft\Crypto\RSA\MachineKeys" $certificato.PrivateKey.CspKeyContainerInfo.UniqueKeyContainerName
+$acl = Get-Acl -LiteralPath $chiave
+$acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+    'NT SERVICE\MSSQL$SEPITEST', 'Read', 'Allow'))
+Set-Acl -LiteralPath $chiave -AclObject $acl
+$pubblico = Join-Path $env:RUNNER_TEMP 'SEPITEST.cer'
+Export-Certificate -Cert $certificato -FilePath $pubblico | Out-Null
+Import-Certificate -FilePath $pubblico -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+Set-ItemProperty -Path $rete -Name Certificate -Value $certificato.Thumbprint.ToLowerInvariant()
+Restart-Service -Name 'MSSQL$SEPITEST' -Force
+(Get-Service -Name 'MSSQL$SEPITEST').WaitForStatus('Running', [TimeSpan]::FromMinutes(2))
