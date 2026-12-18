@@ -6,6 +6,7 @@
 ![Database](https://img.shields.io/badge/Database-SQL%20Server%202022-red)
 [![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)
 ![Status](https://img.shields.io/badge/Status-Development-orange)
+[![Build Status](https://github.com/andreasbrana/ETL.TariUtentiSepi/actions/workflows/build-net48.yml/badge.svg?branch=main)](https://github.com/andreasbrana/ETL.TariUtentiSepi/actions/workflows/build-net48.yml)
 
 ETL process to acquire, process, and update TARI (waste tax) user records from SEPi’s (Pisa's revenue company) management system into the Municipality of Pisa’s Environmental Information System (SIA).
 
@@ -387,6 +388,16 @@ In alternativa, dalla radice del repository nel Developer Command Prompt di Visu
 ```powershell
 msbuild ETL.TariUtentiSepi\ETL.TariUtentiSepi.csproj /t:Rebuild /p:Configuration=Release
 ```
+
+#### Compilazione automatica e artefatti GitHub Actions
+
+Il workflow [Build .NET Framework 4.8](https://github.com/andreasbrana/ETL.TariUtentiSepi/actions/workflows/build-net48.yml) compila il progetto in configurazione `Release` mediante MSBuild in un ambiente Windows Server 2022. Si attiva sui push e sulle pull request verso `main` e può essere avviato manualmente. Il badge Build Status mostra l'esito del workflow sul branch `main`.
+
+Dopo ogni compilazione riuscita, il workflow pubblica un archivio denominato `ETL.TariUtentiSepi-net48-Release-<run_number>-<run_attempt>`, conservato per 30 giorni. L'archivio contiene l'eseguibile, il file `ETL.TariUtentiSepi.exe.config`, le eventuali DLL e i file PDB di compilazione, la licenza e un riferimento al commit sorgente (`SOURCE.txt`). Non include il file INI operativo, i CSV di produzione o i log applicativi.
+
+Per scaricare l'archivio, accedere a **Actions**, selezionare il workflow e la relativa esecuzione, quindi scegliere l'artefatto nella sezione **Artifacts**. È necessario essere autenticati su GitHub e disporre dell'accesso in lettura al repository.
+
+La compilazione automatica non esegue il processo ETL e non accede al database. Gli artefatti sono risultati di compilazione destinati al collaudo, non versioni ufficiali approvate per la produzione.
 
 ### 11.4 Distribuzione
 
