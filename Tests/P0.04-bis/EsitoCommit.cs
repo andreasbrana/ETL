@@ -5,6 +5,7 @@ using System.IO;
 using System.Threading;
 using ETL.TariUtentiSepi.Classi;
 using Applicazione = it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari.Program;
+using static ETL.TariUtentiSepi.Tests.FlussoSintetico;
 
 namespace ETL.TariUtentiSepi.Tests
 {

@@ -311,12 +311,48 @@ namespace ETL.TariUtentiSepi.Classi
             Configurazione configurazione = _database.Configurazione;
             string fileAggiornamento = Path.Combine(configurazione.PercorsoFilesAggiornamento,
                 $"{configurazione.PrefissoFilesAggiornamento}{_aggiornamento}{configurazione.SuffissoFilesAggiornamento}{configurazione.EstensioneFilesAggiornamento}");
-            char separatoreCsv = configurazione.SeparatoreCsv[0];
-
             try
             {
-                using (var flusso = File.OpenRead(fileAggiornamento))
-                    OttieneDati(flusso, configurazione.CodificaCsv, separatoreCsv, configurazione.SeparatoreTerminaleCsv);
+                // FileShare.Read consente altre letture, ma su Windows esclude scrittori e sostituzioni.
+                using var csv = File.OpenRead(fileAggiornamento);
+                _esecuzione.Fase = Fase.IntegritaSorgente;
+                if (csv.Length == 0)
+                    throw new ErroreProcedura("file CSV vuoto o privo di intestazione");
+                int? stabilita = configurazione.StabilitaSoloCsvSecondi;
+                using var controllo = ManifestCsv.Apre(fileAggiornamento, obbligatorio: !stabilita.HasValue);
+                _esecuzione.ConManifest = controllo != null;
+                var manifest = controllo == null ? null : ManifestCsv.Legge(controllo, _aggiornamento);
+                long dimensione = csv.Length;
+                DateTime modifica = File.GetLastWriteTimeUtc(fileAggiornamento);
+                if (manifest != null)
+                    manifest.VerificaDimensione(dimensione);
+                else if (modifica <= DateTime.FromFileTimeUtc(0) ||
+                    DateTime.UtcNow - modifica < TimeSpan.FromSeconds(stabilita.Value))
+                    throw new ErroreProcedura("CSV non ancora stabile, riprovare al prossimo avvio");
+
+                using SHA256 sha = manifest == null ? null : SHA256.Create();
+                OttieneDati(csv, configurazione.CodificaCsv, configurazione.SeparatoreCsv[0],
+                    configurazione.SeparatoreTerminaleCsv, sha);
+
+                _esecuzione.Fase = Fase.IntegritaSorgente;
+                if (csv.Position != dimensione || csv.Length != dimensione ||
+                    File.GetLastWriteTimeUtc(fileAggiornamento) != modifica)
+                    throw new ErroreProcedura("CSV modificato durante la lettura");
+                if (manifest != null)
+                    manifest.VerificaContenuto(sha.Hash, _esecuzione.Validate);
+                else
+                {
+                    // Non ignorare un controllo arrivato mentre si leggeva il CSV.
+                    using var tardivo = ManifestCsv.Apre(fileAggiornamento, obbligatorio: false);
+                    if (tardivo != null)
+                        throw new ErroreProcedura("manifest arrivato durante la lettura, ripetere la verifica");
+                }
+            }
+            catch (IOException causa) when ((causa.HResult & 0xFFFF) is 32 or 33)
+            {
+                AzzeraAcquisizione();
+                _esecuzione.Fase = Fase.IntegritaSorgente;
+                throw new ErroreProcedura("CSV occupato o in scrittura, riprovare al prossimo avvio", causa);
             }
             catch
             {
@@ -326,13 +362,14 @@ namespace ETL.TariUtentiSepi.Classi
         }
 
         // La lettura da Stream permette anche il collaudo con byte sintetici in memoria.
-        internal void OttieneDati(Stream flusso, Encoding codifica, char separatoreCsv, bool separatoreTerminale)
+        internal void OttieneDati(Stream flusso, Encoding codifica, char separatoreCsv, bool separatoreTerminale,
+            SHA256 sha = null)
         {
             IniziaLettura();
 
             try
             {
-                using (StreamReader lettore = CreaLettoreCsv(flusso, codifica))
+                using (StreamReader lettore = CreaLettoreCsv(flusso, codifica, sha))
                     OttieneDati(lettore, separatoreCsv, separatoreTerminale);
             }
             catch
@@ -343,7 +380,7 @@ namespace ETL.TariUtentiSepi.Classi
         }
 
         // Il proprietario del flusso ne mantiene la responsabilità del rilascio.
-        private static StreamReader CreaLettoreCsv(Stream flusso, Encoding codifica)
+        private static StreamReader CreaLettoreCsv(Stream flusso, Encoding codifica, SHA256 sha)
         {
             if (flusso == null || !flusso.CanRead || !flusso.CanSeek)
                 throw new ErroreProcedura("flusso CSV non leggibile o non posizionabile");
@@ -377,8 +414,15 @@ namespace ETL.TariUtentiSepi.Classi
             // Il solo BOM UTF-8 coerente con la configurazione viene consumato.
             flusso.Position = posizione + (bomUtf8 ? 3 : 0);
 
+            // L'impronta comprende il BOM e gli stessi byte consegnati al decoder, senza riaprire il CSV.
+            if (sha != null)
+            {
+                if (bomUtf8)
+                    sha.TransformBlock(prefisso, 0, 3, prefisso, 0);
+                flusso = new CryptoStream(flusso, sha, CryptoStreamMode.Read, leaveOpen: true);
+            }
             return new StreamReader(flusso, codifica, detectEncodingFromByteOrderMarks: false,
-                bufferSize: 1024, leaveOpen: true);
+                bufferSize: 1024, leaveOpen: sha == null);
         }
 
         // Il TextReader consente di esercitare la stessa validazione con dati sintetici, senza accedere a SQL Server.

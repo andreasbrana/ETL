@@ -11,7 +11,7 @@ namespace ETL.TariUtentiSepi.Classi
     internal enum Fase
     {
         Argomenti, Configurazione, Log, Connessione, Ricerca, Registro, Lettura,
-        Validazione, Concorrenza, Caricamento, Integrita, Commit, Rollback, Rilascio
+        Validazione, IntegritaSorgente, Concorrenza, Caricamento, Integrita, Commit, Rollback, Rilascio
     }
 
     /// <summary>Stato di un solo lancio. Nessun dato del contribuente né riferimento al CSV in memoria.</summary>
@@ -25,6 +25,7 @@ namespace ETL.TariUtentiSepi.Classi
         // Zero prima della pubblicazione. Null se non se ne può accertare l'esito.
         public int? Caricate { get; set; } = 0;
         public string Lotto { get; private set; }
+        public bool? ConManifest { get; set; }
         private string _file;
 
         public void Seleziona(string lotto, string nomeFile)
@@ -44,7 +45,8 @@ namespace ETL.TariUtentiSepi.Classi
         }
 
         public string Contesto => $"esecuzione={Id:D} durata_ms={_tempo.ElapsedMilliseconds}" +
-            (Lotto == null ? "" : $" lotto={Lotto} {_file}");
+            (Lotto == null ? "" : $" lotto={Lotto} {_file}") +
+            (ConManifest switch { true => " controllo=manifest", false => " controllo=solo_csv", null => "" });
 
         // Classificare dalla fase e dai codici del provider senza interpretare il testo diagnostico.
         public string Categoria(Exception errore)

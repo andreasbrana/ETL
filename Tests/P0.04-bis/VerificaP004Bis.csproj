@@ -22,6 +22,8 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="..\FlussoSintetico.cs" Link="FlussoSintetico.cs" />
+    <Compile Include="ConsegnaCsv.cs" />
     <Compile Include="Sicurezza.cs" />
     <Compile Include="Tracciabilita.cs" />
     <Compile Include="EsitoCommit.cs" />

@@ -110,6 +110,8 @@ namespace ETL.TariUtentiSepi.Classi
         /// </summary>
         public decimal? RiduzioneMassimaCardinalitaPercentuale => _riduzioneMassimaCardinalitaPercentuale;
 
+        public int? StabilitaSoloCsvSecondi { get; private set; }
+
         // Proprietà schema Tari
         public string SchemaTari
         {
@@ -283,6 +285,7 @@ namespace ETL.TariUtentiSepi.Classi
                 }
                 #endregion
 
+                StabilitaSoloCsvSecondi = LeggeConsegna(righe);
                 Accesso = AccessoDatabase.Legge(righe, _nomeFileConfigurazione);
 
                 // Imposta come messaggio di errore una stringa vuota
@@ -304,6 +307,52 @@ namespace ETL.TariUtentiSepi.Classi
                 // Restituisce un esito negativo
                 return false;
             }
+        }
+
+        // Solo una scelta esplicita e univoca consente di acquisire un CSV senza manifest.
+        private static int? LeggeConsegna(string[] righe)
+        {
+            string modalita = null, stabilita = null;
+            bool attiva = false, trovata = false;
+            foreach (string riga in righe)
+            {
+                string testo = riga.Trim();
+                if (testo.StartsWith("["))
+                {
+                    attiva = testo.Equals("[AGGIORNAMENTI]", StringComparison.OrdinalIgnoreCase);
+                    if (attiva && trovata)
+                        throw new ErroreProcedura("Sezione AGGIORNAMENTI duplicata.");
+                    trovata |= attiva;
+                    continue;
+                }
+                if (!attiva)
+                    continue;
+
+                int separatore = testo.IndexOf('=');
+                string chiave = (separatore < 0 ? testo : testo.Substring(0, separatore)).Trim().ToLowerInvariant();
+                if (chiave is not ("modalita_consegna" or "stabilita_csv_secondi"))
+                    continue;
+                if (separatore < 0)
+                    throw new ErroreProcedura($"Parametro AGGIORNAMENTI-{chiave} senza valore.");
+                ref string valore = ref (chiave == "modalita_consegna" ? ref modalita : ref stabilita);
+                if (valore != null)
+                    throw new ErroreProcedura($"Parametro AGGIORNAMENTI-{chiave} duplicato.");
+                valore = testo.Substring(separatore + 1).Trim();
+            }
+
+            if (modalita == null || modalita.Equals("manifest", StringComparison.OrdinalIgnoreCase))
+            {
+                if (stabilita != null)
+                    throw new ErroreProcedura("stabilita_csv_secondi ammesso solo con modalita_consegna=solo_csv.");
+                return null;
+            }
+            if (!modalita.Equals("solo_csv", StringComparison.OrdinalIgnoreCase))
+                throw new ErroreProcedura("Parametro AGGIORNAMENTI-modalita_consegna non valido.");
+            if (stabilita == null)
+                return 60;
+            if (!int.TryParse(stabilita, NumberStyles.None, CultureInfo.InvariantCulture, out int secondi) || secondi <= 0)
+                throw new ErroreProcedura("Parametro AGGIORNAMENTI-stabilita_csv_secondi non valido. Usare un intero positivo.");
+            return secondi;
         }
 
         /// <summary>

@@ -2,13 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Data.SqlClient;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using ETL.TariUtentiSepi.Classi;
 using Applicazione = it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari.Program;
 
 namespace ETL.TariUtentiSepi.Tests
 {
-    internal static class Program
+    internal static partial class Program
     {
         private const string Riservato = "VALORE_SINTETICO_DA_NON_REGISTRARE";
         private const string Ultimo = "20261217";
@@ -370,6 +371,7 @@ autenticazione=windows");
                 ("CSV non conforme, parser reale", p =>
                 {
                     p.CreaLotti();
+                    File.WriteAllText(p.FileLotto + ".manifest", FlussoSintetico.Manifest(Ultimo, File.ReadAllBytes(p.FileLotto), 1));
                     p.Verifica(1, registro + " rilascio", "manca la colonna attesa", parserReale: true);
                 }),
                 ("CSV scomparso dopo la ricerca", p =>
@@ -447,6 +449,7 @@ autenticazione=windows");
                 })
             };
 
+            casi = casi.Concat(ProveConsegna()).ToArray();
             int falliti = 0;
             foreach (var caso in casi)
             {
