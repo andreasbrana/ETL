@@ -34,9 +34,9 @@ ETL process to acquire, process, and update TARI (waste tax) user records from S
 15. [Tracciabilità degli aggiornamenti](#15-tracciabilità-degli-aggiornamenti)
 16. [Sicurezza e protezione dei dati personali](#16-sicurezza-e-protezione-dei-dati-personali)
 17. [Stato di sviluppo](#17-stato-di-sviluppo)
-18. [Documentazione tecnica](#18-documentazione-tecnica)
-19. [Autore e titolarità](#19-autore-e-titolarità)
-20. [Licenza](#20-licenza)
+18. [Technical documentation](#18-technical-documentation)
+19. [Author and ownership](#19-author-and-ownership)
+20. [License](#20-license)
 
 ## 1. Introduction
 
@@ -549,31 +549,31 @@ Utilizzare dati sintetici o adeguatamente anonimizzati per sviluppo, collaudo e 
 | Test automatici | Test di regressione P0.03 e P0.03-bis predisposti in [Tests/P0.03](Tests/P0.03/) |
 | Collaudo funzionale | Da effettuare |
 
-## 18. Documentazione tecnica
+## 18. Technical documentation
 
-| Documento | Contenuto |
+| Document | Contents |
 |---|---|
-| [Database/README.md](Database/README.md) | Architettura, installazione e manutenzione del database |
-| [CreazioneSchema.sql](Database/DDL/CreazioneSchema.sql) | Definizione dello schema applicativo |
-| [CreazioneTabelle.sql](Database/DDL/CreazioneTabelle.sql) | Tabelle, indici, vincoli e proprietà estese |
-| [CreazioneStoredProcedure.sql](Database/DDL/CreazioneStoredProcedure.sql) | Predisposizione delle stored procedure |
+| [Database/README.md](Database/README.md) | Database architecture, installation, and maintenance |
+| [CreazioneSchema.sql](Database/DDL/CreazioneSchema.sql) | Application schema definition |
+| [CreazioneTabelle.sql](Database/DDL/CreazioneTabelle.sql) | Tables, indexes, constraints, and extended properties |
+| [CreazioneStoredProcedure.sql](Database/DDL/CreazioneStoredProcedure.sql) | Initial setup for stored procedures |
 
-Le proprietà estese `MS_Description` documentano lo schema e le colonne direttamente in SQL Server.
+The `MS_Description` extended properties document the schema and columns directly in SQL Server.
 
-## 19. Autore e titolarità
+## 19. Author and ownership
 
-**Comune di Pisa · Sistema Informativo Ambientale (SIA)**
+**Municipality of Pisa · Environmental Information System (SIA)**
 
-Il software è sviluppato dal [Dott. Andrea Sbrana](https://github.com/andreasbrana), Responsabile del Sistema Informativo Ambientale del Comune di Pisa.
+The software is developed by [Dr. Andrea Sbrana](https://github.com/andreasbrana), Head of the Environmental Information System at the Municipality of Pisa.
 
 Copyright © 2026 Comune di Pisa.
 
-## 20. Licenza
+## 20. License
 
-Il software è distribuito secondo i termini della **GNU Affero General Public License, versione 3 o successiva (AGPL-3.0-or-later)**.
+The software is distributed under the terms of the **GNU Affero General Public License, version 3 or later (AGPL-3.0-or-later)**.
 
-È consentito utilizzare, studiare, modificare e ridistribuire il software nel rispetto delle condizioni previste dalla licenza.
+You may use, study, modify, and redistribute the software in accordance with the terms of the license.
 
-Il software è distribuito nella speranza che possa risultare utile, senza alcuna garanzia, neppure implicita, di commerciabilità o idoneità a uno scopo particolare.
+The software is distributed in the hope that it will be useful, but without any warranty, even the implied warranty of merchantability or fitness for a particular purpose.
 
-Il testo integrale è disponibile nel file [LICENSE](LICENSE). La licenza riguarda il codice sorgente e la relativa documentazione. La pubblicazione del software non comporta la pubblicazione dei dati personali trattati dall'applicativo.
+The full license text is available in the [LICENSE](LICENSE) file. The license covers the source code and its documentation. Publishing the software does not make the personal data processed by the application public.
