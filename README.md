@@ -33,7 +33,7 @@ ETL process to acquire, process, and update TARI (waste tax) user records from S
 14. [Error handling and data integrity](#14-error-handling-and-data-integrity)
 15. [Tracking updates](#15-tracking-updates)
 16. [Security and personal data protection](#16-security-and-personal-data-protection)
-17. [Stato di sviluppo](#17-stato-di-sviluppo)
+17. [Development status](#17-development-status)
 18. [Technical documentation](#18-technical-documentation)
 19. [Author and ownership](#19-author-and-ownership)
 20. [License](#20-license)
