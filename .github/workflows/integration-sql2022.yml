@@ -2,8 +2,6 @@ name: Integration Tests – SQL Server 2022
 
 on:
   workflow_dispatch:
-  push:
-    branches: [test/p0-04-bis-sqlserver-2022]
 
 permissions:
   contents: read

@@ -398,6 +398,12 @@ Per scaricare l'archivio, accedere a **Actions**, selezionare il workflow e la r
 
 La compilazione automatica non esegue il processo ETL e non accede al database. Gli artefatti sono risultati di compilazione destinati al collaudo, non versioni ufficiali approvate per la produzione.
 
+#### P0.04-bis – Collaudo di integrazione automatizzato su SQL Server 2022
+
+Il workflow dedicato [Integration Tests – SQL Server 2022](.github/workflows/integration-sql2022.yml) si avvia manualmente da **Actions → Integration Tests – SQL Server 2022 → Run workflow**. Compila l'ETL in Release, installa SQL Server 2022 Express su Windows e applica il DDL del repository a un database temporaneo con compatibilità 160.
+
+Il [piano di collaudo](Tests/P0.04-bis/) definisce 12 scenari per ciascuna modalità di lancio. Le 24 prove verificano codici di uscita, log, caricamento, registrazione dei lotti e rollback con dati sintetici.
+
 ### 11.4 Distribuzione
 
 La compilazione Release genera i file in `ETL.TariUtentiSepi\bin\Release\`. Distribuire l'eseguibile insieme al file di configurazione e alle eventuali librerie richieste.
@@ -559,11 +565,12 @@ Use synthetic or properly anonymized data for development, testing, and demonstr
 | Configurazione operativa | Lettura INI disponibile; codifica e separatore terminale obbligatori (P0.03-bis); controllo percentuale della cardinalità configurabile |
 | Acquisizione del CSV e validazione del tracciato | Controlli strutturali e protezione dai flussi senza record implementati (P0.03); parser adeguato allo snapshot esaminato (P0.03-bis); tracciato da formalizzare con SEPi |
 | Elaborazione dei record | Da implementare |
-| Caricamento e gestione delle transazioni | Caricamento transazionale implementato, da collaudare su SQL Server |
+| Caricamento e gestione delle transazioni | Caricamento e rollback verificati su SQL Server 2022 Express con dati sintetici |
 | Registrazione degli aggiornamenti | Lotto e cardinalità registrati nella transazione di caricamento |
 | Logging applicativo e codici di uscita | Esito finale e codici di uscita implementati (P0.04, §13.3) |
 | Test automatici | [Parser e cardinalità](Tests/P0.03/) e [propagazione degli esiti](Tests/P0.04/) |
-| Collaudo funzionale | Da effettuare |
+| Collaudo di integrazione | [P0.04-bis](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
+| Collaudo funzionale nell’ambiente operativo | Da effettuare |
 
 ## 18. Technical documentation
 
