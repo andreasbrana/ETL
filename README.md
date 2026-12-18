@@ -562,11 +562,9 @@ The `MS_Description` extended properties document the schema and columns directl
 
 ## 19. Author and ownership
 
-**Municipality of Pisa · Environmental Information System (SIA)**
+The software is developed by [Dr. Andrea Sbrana](https://github.com/andreasbrana), Head of the Environmental Information System (SIA) at the Municipality of Pisa.
 
-The software is developed by [Dr. Andrea Sbrana](https://github.com/andreasbrana), Head of the Environmental Information System at the Municipality of Pisa.
-
-Copyright © 2026 Comune di Pisa.
+Copyright © 2026 Municipality of Pisa (Comune di Pisa).
 
 ## 20. License
 
