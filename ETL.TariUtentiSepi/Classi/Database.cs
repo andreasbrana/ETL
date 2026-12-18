@@ -4,7 +4,7 @@ using System.Data.SqlClient;
 
 namespace ETL.TariUtentiSepi.Classi
 {
-    internal class Database : IDatabase, IDisposable
+    internal class Database : IDatabase
     {
         /// <summary>
         /// Campo Connessione al database.
@@ -62,14 +62,14 @@ namespace ETL.TariUtentiSepi.Classi
                 if (!VerificaSchema(out errore))
                 {
                     // Solleva un'eccezione con il relativo messaggio di errore
-                    throw new Exception("schema non disponibile");
+                    throw new ErroreProcedura("schema non disponibile");
                 }
 
                 // Se le tabelle previste non sono presenti nel database
                 if (!VerificaPresenzaTabelle(out errore))
                 {
                     // Solleva un'eccezione di tabelle non presenti
-                    throw new Exception(errore);
+                    throw new ErroreProcedura(errore);
                 }
 
                 /*
@@ -123,12 +123,25 @@ namespace ETL.TariUtentiSepi.Classi
                 _connessione = null;
 
                 // Assegna il messaggio di errore completo
-                errore = $"database non disponibile ({eccezione.Message})";
+                errore = $"database non disponibile ({ErroreProcedura.Descrive(eccezione)})";
 
                 // Restituisce un esito negativo
                 return false;
             }
         } // Connette
+
+        public bool LottoGiaAcquisito(string aggiornamento)
+        {
+            string schema = Configurazione.SchemaTari.Replace("]", "]]");
+            string sql = $@"SELECT COUNT(*) FROM [{schema}].[UTENTI_AGGIORNAMENTI]
+                            WHERE aggiornamento = @aggiornamento";
+            using SqlCommand comando = new(sql, _connessione);
+            comando.Parameters.Add("@aggiornamento", SqlDbType.Char, 8).Value = aggiornamento;
+
+            // La chiave primaria è il codice del lotto. Un errore di lettura deve
+            // risalire al chiamante senza autorizzare la sovrascrittura.
+            return (int)comando.ExecuteScalar() != 0;
+        }
 
         /// <summary>
         /// Disconnette dal database.

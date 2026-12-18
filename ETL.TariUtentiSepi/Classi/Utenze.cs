@@ -103,10 +103,10 @@ namespace ETL.TariUtentiSepi.Classi
 
             }
             // Gestisce le eccezioni.
-            catch (Exception)
+            catch (Exception causa)
             {
                 // Rilancia l'eccezione per la gestione a livelli superiori.
-                throw new InvalidOperationException("cancellazione dati fallita"); ;
+                throw new ErroreProcedura("cancellazione dati fallita", causa);
             }
         }
         #endregion
@@ -250,10 +250,10 @@ namespace ETL.TariUtentiSepi.Classi
                 //Console.WriteLine($"Inserimento completato. Totale righe copiate: {_cardinalita}");
             }
             // Gestisce le eccezioni.
-            catch (Exception)
+            catch (Exception causa)
             {
                 // Rilancia l'eccezione per la gestione a livelli superiori.
-                throw new InvalidOperationException("inserimento dati fallito"); ;
+                throw new ErroreProcedura("inserimento dati fallito", causa);
             }
         }
         #endregion
@@ -282,10 +282,10 @@ namespace ETL.TariUtentiSepi.Classi
                 }
             }
             // Gestisce le eccezioni.
-            catch (Exception)
+            catch (Exception causa)
             {
                 // Rilancia l'eccezione per la gestione a livelli superiori.
-                throw new InvalidOperationException("aggiornamento registro fallito"); ;
+                throw new ErroreProcedura("aggiornamento registro fallito", causa);
             }
         }
         #endregion
@@ -354,14 +354,15 @@ namespace ETL.TariUtentiSepi.Classi
             // Invalida anche un'eventuale acquisizione precedente se l'apertura del file fallisce.
             AzzeraAcquisizione();
 
-            string fileAggiornamento = Path.GetFullPath(@$"{_database.Configurazione.PercorsoFilesAggiornamento}\{_database.Configurazione.PrefissoFilesAggiornamento}{_aggiornamento}{_database.Configurazione.SuffissoFilesAggiornamento}{_database.Configurazione.EstensioneFilesAggiornamento}");
-            char separatoreCsv = _database.Configurazione.SeparatoreCsv[0];
+            Configurazione configurazione = _database.Configurazione;
+            string fileAggiornamento = Path.Combine(configurazione.PercorsoFilesAggiornamento,
+                $"{configurazione.PrefissoFilesAggiornamento}{_aggiornamento}{configurazione.SuffissoFilesAggiornamento}{configurazione.EstensioneFilesAggiornamento}");
+            char separatoreCsv = configurazione.SeparatoreCsv[0];
 
             try
             {
                 using (var flusso = File.OpenRead(fileAggiornamento))
-                    OttieneDati(flusso, _database.Configurazione.CodificaCsv,
-                        separatoreCsv, _database.Configurazione.SeparatoreTerminaleCsv);
+                    OttieneDati(flusso, configurazione.CodificaCsv, separatoreCsv, configurazione.SeparatoreTerminaleCsv);
             }
             catch
             {
@@ -391,10 +392,10 @@ namespace ETL.TariUtentiSepi.Classi
         private static StreamReader CreaLettoreCsv(Stream flusso, Encoding codifica)
         {
             if (flusso == null || !flusso.CanRead || !flusso.CanSeek)
-                throw new InvalidOperationException("flusso CSV non leggibile o non posizionabile");
+                throw new ErroreProcedura("flusso CSV non leggibile o non posizionabile");
 
             if (codifica == null || (codifica.CodePage != 1252 && codifica.CodePage != 65001))
-                throw new InvalidOperationException("codifica CSV non configurata o non supportata");
+                throw new ErroreProcedura("codifica CSV non configurata o non supportata");
 
             // Verifica il BOM senza permettere a StreamReader di cambiare codifica.
             long posizione = flusso.Position;
@@ -417,7 +418,7 @@ namespace ETL.TariUtentiSepi.Classi
                     && prefisso[2] == 0xFE && prefisso[3] == 0xFF);
 
             if (bomNonSupportato || (bomUtf8 && codifica.CodePage != 65001))
-                throw new InvalidOperationException("BOM del file CSV incompatibile con la codifica configurata");
+                throw new ErroreProcedura("BOM del file CSV incompatibile con la codifica configurata");
 
             // Il solo BOM UTF-8 coerente con la configurazione viene consumato.
             flusso.Position = posizione + (bomUtf8 ? 3 : 0);
@@ -435,7 +436,7 @@ namespace ETL.TariUtentiSepi.Classi
             {
                 string rigaIntestazione = lettore.ReadLine();
                 if (string.IsNullOrWhiteSpace(rigaIntestazione))
-                    throw new InvalidOperationException("file CSV vuoto o privo di intestazione");
+                    throw new ErroreProcedura("file CSV vuoto o privo di intestazione");
 
                 string[] intestazione = SeparaCampi(rigaIntestazione, separatoreCsv, separatoreTerminale, 1);
                 var indicePerNome = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -444,10 +445,10 @@ namespace ETL.TariUtentiSepi.Classi
                 {
                     string nomeColonna = intestazione[i].Trim();
                     if (nomeColonna.Length == 0)
-                        throw new InvalidOperationException($"intestazione CSV: colonna senza nome in posizione {i + 1}");
+                        throw new ErroreProcedura($"intestazione CSV: colonna senza nome in posizione {i + 1}");
 
                     if (indicePerNome.ContainsKey(nomeColonna))
-                        throw new InvalidOperationException($"intestazione CSV: colonna duplicata in posizione {i + 1}");
+                        throw new ErroreProcedura($"intestazione CSV: colonna duplicata in posizione {i + 1}");
 
                     indicePerNome.Add(nomeColonna, i);
                 }
@@ -455,7 +456,7 @@ namespace ETL.TariUtentiSepi.Classi
                 foreach (DataColumn colonna in _tabellaDati.Columns)
                 {
                     if (!indicePerNome.ContainsKey(colonna.ColumnName))
-                        throw new InvalidOperationException(
+                        throw new ErroreProcedura(
                             $"nel file CSV manca la colonna attesa '{colonna.ColumnName}'");
                 }
 
@@ -470,7 +471,7 @@ namespace ETL.TariUtentiSepi.Classi
                     string[] campi = SeparaCampi(riga, separatoreCsv, separatoreTerminale, numeroRiga);
 
                     if (campi.Length != intestazione.Length)
-                        throw new InvalidOperationException(
+                        throw new ErroreProcedura(
                             $"riga CSV {numeroRiga}: attesi {intestazione.Length} campi, trovati {campi.Length}");
 
                     DataRow rigaTabella = _tabellaDati.NewRow();
@@ -483,7 +484,7 @@ namespace ETL.TariUtentiSepi.Classi
 
                         // nvarchar(n) misura unità UTF-16, non caratteri visualizzati.
                         if (valoreNormalizzato != null && valoreNormalizzato.Length > colonna.MaxLength)
-                            throw new InvalidOperationException(
+                            throw new ErroreProcedura(
                                 $"riga CSV {numeroRiga}: la colonna '{colonna.ColumnName}' supera la lunghezza massima {colonna.MaxLength}");
 
                         // Le virgolette sono caratteri letterali; da sole (anche con spazi)
@@ -498,7 +499,7 @@ namespace ETL.TariUtentiSepi.Classi
                     // Una riga di soli separatori o di valori vuoti non è un record utile.
                     // Anche in presenza di altri record, l'anomalia blocca l'intero snapshot.
                     if (!contieneDatiUtili)
-                        throw new InvalidOperationException($"riga CSV {numeroRiga}: nessun dato utile nelle colonne attese");
+                        throw new ErroreProcedura($"riga CSV {numeroRiga}: nessun dato utile nelle colonne attese");
 
                     _tabellaDati.Rows.Add(rigaTabella);
                 }
@@ -510,7 +511,7 @@ namespace ETL.TariUtentiSepi.Classi
             {
                 AzzeraAcquisizione();
                 // Non riportare byte o valori personali nel messaggio diagnostico.
-                throw new InvalidOperationException(
+                throw new ErroreProcedura(
                     "sequenza di byte non valida per la codifica CSV configurata. Aggiornamento annullato");
             }
             catch
@@ -527,7 +528,7 @@ namespace ETL.TariUtentiSepi.Classi
             if (separatoreTerminale)
             {
                 if (riga.Length == 0 || riga[riga.Length - 1] != separatoreCsv)
-                    throw new InvalidOperationException(
+                    throw new ErroreProcedura(
                         $"riga CSV {numeroRiga}: separatore terminale obbligatorio assente");
 
                 // Rimuove esattamente il delimitatore di fine riga, mai gli altri separatori.
@@ -548,7 +549,7 @@ namespace ETL.TariUtentiSepi.Classi
         private void VerificaPresenzaRecord()
         {
             if (_tabellaDati == null || _tabellaDati.Rows.Count == 0)
-                throw new InvalidOperationException("il flusso CSV non contiene record acquisibili. Aggiornamento annullato");
+                throw new ErroreProcedura("il flusso CSV non contiene record acquisibili. Aggiornamento annullato");
         }
 
         private void VerificaDatiValidati()
@@ -556,7 +557,7 @@ namespace ETL.TariUtentiSepi.Classi
             VerificaPresenzaRecord();
 
             if (!_datiValidati)
-                throw new InvalidOperationException("il flusso CSV non è stato validato integralmente. Aggiornamento annullato");
+                throw new ErroreProcedura("il flusso CSV non è stato validato integralmente. Aggiornamento annullato");
         }
         #endregion
 
@@ -589,7 +590,7 @@ namespace ETL.TariUtentiSepi.Classi
                 using (SqlCommand comando = new SqlCommand(sqlPrimaAcquisizione, _database.Connessione, _transazione))
                 {
                     if (Convert.ToInt32(comando.ExecuteScalar()) != 0)
-                        throw new InvalidOperationException(
+                        throw new ErroreProcedura(
                             "cardinalità di riferimento assente con dati già presenti in UTENTI. Aggiornamento annullato");
                 }
 
@@ -598,7 +599,7 @@ namespace ETL.TariUtentiSepi.Classi
 
             // Non si usa una cardinalità storica nulla o zero come riferimento valido.
             if (!(precedente is int cardinalitaPrecedente) || cardinalitaPrecedente <= 0)
-                throw new InvalidOperationException(
+                throw new ErroreProcedura(
                     "cardinalità dell'ultimo aggiornamento non valida. Aggiornamento annullato");
 
             VerificaRiduzioneCardinalita(_tabellaDati.Rows.Count, cardinalitaPrecedente, soglia.Value);
@@ -607,11 +608,11 @@ namespace ETL.TariUtentiSepi.Classi
         internal static void VerificaRiduzioneCardinalita(int attuale, int precedente, decimal soglia)
         {
             if (attuale <= 0 || precedente <= 0 || soglia < 0m || soglia > 100m)
-                throw new InvalidOperationException("parametri non validi per il controllo della cardinalità");
+                throw new ErroreProcedura("parametri non validi per il controllo della cardinalità");
 
             // Il confronto tramite prodotti evita arrotondamenti e divisioni per zero.
             if (attuale < precedente && (precedente - attuale) * 100m > precedente * soglia)
-                throw new InvalidOperationException(
+                throw new ErroreProcedura(
                     $"riduzione di cardinalità oltre la soglia configurata: precedente={precedente}, attuale={attuale}, soglia={soglia}%");
         }
         #endregion
@@ -649,22 +650,20 @@ namespace ETL.TariUtentiSepi.Classi
                     // Se tutte le operazioni di sovrascrittura dei dati sono state eseguite con successo, esegue il commit della transazione per rendere permanenti le modifiche al database.
                     _transazione.Commit();
                 }
-                // Gestisce le eccezioni
-                catch
+                catch (Exception erroreCaricamento)
                 {
-                    // Tenta di eseguire il rollback della transazione in caso di errore.
                     try
                     {
-                        // In caso di errore, esegue il rollback della transazione per annullare eventuali modifiche parziali al database
                         _transazione.Rollback();
                     }
-                    // Gestisce eventuali eccezioni sollevate durante il rollback.
-                    catch
+                    catch (Exception erroreRollback)
                     {
-                        // Ignora eventuali eccezioni sollevate durante il rollback
+                        // Non dare per certo l'annullamento e conservare entrambe le cause.
+                        throw new ErroreProcedura(
+                            $"{ErroreProcedura.Descrive(erroreCaricamento)}. Rollback non riuscito, verificare il lotto {_aggiornamento}",
+                            new AggregateException(erroreCaricamento, erroreRollback));
                     }
 
-                    // Rilancia l'eccezione originale per la gestione a livelli superiori
                     throw;
                 }
                 // Esegue indipendentemente dal successo o dal fallimento delle operazioni di sovrascrittura dei dati.

@@ -1,550 +1,91 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Data.SqlClient;
 using System.Globalization;
 using System.IO;
-using System.Linq;
 
 namespace ETL.TariUtentiSepi.Classi
 {
-    /// <summary>
-    /// Classe degli Aggiornamenti.
-    /// Gestisce gli aggiornamenti disponibili, effettuati e pendenti nell'applicazione, utilizzando configurazione e database interni.
-    /// </summary>
+    internal enum EsitoImportazione
+    {
+        Importato,
+        GiaAcquisito
+    }
+
+    /// <summary>Importa solo lo snapshot SEPi più recente.</summary>
     internal class Aggiornamenti
     {
-        // Identificativo dell'aggiornamento attuale.
-        private string _aggiornamento;
+        private readonly IDatabase _database;
+        private readonly Log _log;
+        private readonly Func<IDatabase, string, IUtenze> _creaUtenze;
 
-        // Lista degli aggiornamenti disponibili.
-        private readonly List<string> _disponibili;
-
-        // Lista degli aggiornamenti effettuati.
-        private readonly List<string> _effettuati;
-
-        // Lista degli aggiornamenti pendenti.
-        private List<string> _pendenti;
-
-        /*
-        // Lista dei record dell'aggiornamento.
-        private List<Record> _records;
-        */
-
-        // Ultimo aggiornamento disponibile.
-        private string _ultimoAggiornamentoDisponibile;
-
-        /// <summary>
-        /// Configurazione dell'applicazione.
-        /// </summary>
-        public Configurazione Configurazione
+        public Aggiornamenti(IDatabase database, Log log, Func<IDatabase, string, IUtenze> creaUtenze)
         {
-            // Restituisce la configurazione dell'applicazione.
-            get;
-
-            // Imposta la configurazione dell'applicazione.
-            set;
+            _database = database;
+            _log = log;
+            _creaUtenze = creaUtenze;
         }
 
-        /// <summary>
-        /// Database dell'applicazione.
-        /// </summary>
-        public IDatabase Database
+        public (EsitoImportazione Esito, string Lotto) Importa()
         {
-            // Restituisce il database dell'applicazione.
-            get;
+            _log.Registra("ricerca aggiornamento");
+            string lotto = OttieneUltimoAggiornamentoDisponibile();
+            if (lotto == null)
+                throw new ErroreProcedura("nessun aggiornamento disponibile");
 
-            // Imposta il database dell'applicazione.
-            set;
+            _log.Registra($"verifica registro aggiornamenti - {lotto}");
+            if (_database.LottoGiaAcquisito(lotto))
+                return (EsitoImportazione.GiaAcquisito, lotto);
+
+            _log.Registra($"INIZIO AGGIORNAMENTO - {lotto}");
+            IUtenze utenze = _creaUtenze(_database, lotto);
+            _log.Registra("inizio lettura utenze");
+            utenze.OttieneDati();
+            _log.Registra("fine lettura utenze");
+
+            _log.Registra("inizio scrittura utenze");
+            utenze.SovrascriveDati();
+            return (EsitoImportazione.Importato, lotto);
         }
 
-        /// <summary>
-        /// Indicatore di lancio dell'applicazione.
-        /// </summary>
-        public string IndicatoreLancio
+        private string OttieneUltimoAggiornamentoDisponibile()
         {
-            // Restituisce l'indicatore di lancio dell'applicazione.
-            get;
+            Configurazione configurazione = _database.Configurazione;
+            string prefisso = configurazione.PrefissoFilesAggiornamento;
+            string coda = configurazione.SuffissoFilesAggiornamento + configurazione.EstensioneFilesAggiornamento;
+            const string formato = "yyyyMMdd";
+            string ultimo = null;
 
-            // Imposta l'indicatore di lancio dell'applicazione.
-            set;
-        }
-
-        /// <summary>
-        /// Lista degli aggiornamenti pendenti.
-        /// </summary>
-        public List<string> Lista
-        {
-            get
-            {
-                // Ottiene la lista degli aggiornamenti pendenti
-                OttieneAggiornamentiPendenti();
-
-                // Restituisce la lista degli aggiornamenti pendenti
-                return _pendenti;
-            }
-        }
-
-        /// <summary>
-        /// Log dell'applicazione.
-        /// </summary>
-        public Log Log
-        {
-            // Restituisce il log dell'applicazione.
-            get;
-
-            // Imposta il log dell'applicazione.
-            set;
-        }
-
-        /// <summary>
-        /// Numero degli aggiornamenti pendenti.
-        /// </summary>
-        public int Numero
-        {
-            get
-            {
-                // Restituisce il numero degli aggiornamenti pendenti
-                return _pendenti != null ? _pendenti.Count : 0;
-            }
-        }
-
-        /*
-        /// <summary>
-        /// Odonimi dell'applicazione.
-        /// </summary>
-        public Odonimi Odonimi
-        {
-            // Restituisce l'odonimi dell'applicazione.
-            get;
-
-            // Imposta l'odonimi dell'applicazione.
-            set;
-        }
-        */
-
-        public string UltimoAggiornamentoDisponibile
-        {
-            get
-            {
-                // Ottiene l'ultimo aggiornamento disponibile
-                OttieneUltimoAggiornamentoDisponibile();
-
-                // Restituisce l'ultimo aggiornamento disponibile
-                return _ultimoAggiornamentoDisponibile;
-            }
-        }
-
-        /// <summary>
-        /// Costruttore della classe Aggiornamenti.
-        /// </summary>
-        public Aggiornamenti()
-        {
-            // Inizializza la lista degli aggiornamenti effettuati.
-            _effettuati = new List<string>();
-
-            // Inizializza la lista degli aggiornamenti disponibili.
-            _disponibili = new List<string>();
-
-            // Inizializza la lista degli aggiornamenti pendenti.
-            _pendenti = new List<string>();
-
-            /*
-            // Inizializza la lista dei record dell'aggiornamento.
-            _records = new List<Record>();
-            */
-        }
-
-        #region Importa l'aggiornamento pendente
-        public bool Importa()
-        {
-            // Prova ad importare l'aggiornamento pendente.
+            // Un'unica scansione completa. Se l'enumerazione fallisce, non usare
+            // il risultato parziale e non confondere l'errore con una cartella vuota.
             try
             {
-                // Ottiene l'aggiornamento pendente.
-                OttieneAggiornamentoPendente();
-
-                // Se non è stato trovato un aggiornamento pendente
-                if (string.IsNullOrWhiteSpace(_aggiornamento))
+                foreach (string file in Directory.EnumerateFiles(configurazione.PercorsoFilesAggiornamento, prefisso + "*" + coda))
                 {
-                    // Visualizza il messaggio di "nessun aggiornamento pendente".
-                    Log.VisualizzaMessaggio($"nessun   aggiornamento pendente");
+                    string nome = Path.GetFileName(file);
+                    if (nome.Length != prefisso.Length + formato.Length + coda.Length ||
+                        !nome.StartsWith(prefisso, StringComparison.OrdinalIgnoreCase) ||
+                        !nome.EndsWith(coda, StringComparison.OrdinalIgnoreCase))
+                        continue;
 
-                    // Aggiorna il file di log a "nessun aggiornamento pendente".
-                    Log.InserisceMessaggio($"nessun   aggiornamento pendente");
-                }
-                // Altrimenti se è stato trovato un aggiornamento pendente
-                else
-                {
-                    // Visualizza il messaggio di "trovato aggiornamento pendente".
-                    Log.VisualizzaMessaggio($"trovato  aggiornamento pendente");
-
-                    // Aggiorna il file di log a "trovato aggiornamento pendente".
-                    Log.InserisceMessaggio($"trovato  aggiornamento pendente");
-
-                    // Visualizza il messaggio di "INIZIO AGGIORNAMENTO".
-                    Log.VisualizzaMessaggio($"INIZIO   AGGIORNAMENTO - {_aggiornamento}");
-
-                    // Aggiorna il file di log ad "INIZIO AGGIORNAMENTO".
-                    Log.InserisceMessaggio($"INIZIO   AGGIORNAMENTO - {_aggiornamento}");
-
-                    // Visualizza il messaggio di "inizio lettura utenze".
-                    Log.VisualizzaMessaggio($"inizio   lettura utenze");
-
-                    // Aggiorna il file di log ad "inizio lettura utenze".
-                    Log.InserisceMessaggio($"inizio   lettura utenze");
-
-                    // Istanzia la classe delle utenze.
-                    IUtenze utenze = new Utenze(Database, _aggiornamento);
-
-                    // Tenta di ottenere i dati dell'aggiornamento.
-                    try
-                    {
-                        // Ottiene i dati dell'aggiornamento.
-                        utenze.OttieneDati();
-
-                        // Visualizza il messaggio di "fine lettura utenze".
-                        Log.VisualizzaMessaggio($"fine     lettura utenze");
-
-                        // Aggiorna il file di log ad "fine lettura utenze".
-                        Log.InserisceMessaggio($"fine     lettura utenze");
-                    }
-                    catch (Exception eccezione)
-                    {
-                        // Visualizza il messaggio di "errore lettura utenze".
-                        Log.VisualizzaMessaggio($"errore   lettura utenze ({eccezione.Message})");
-
-                        // Aggiorna il file di log ad "errore lettura utenze".
-                        Log.InserisceMessaggio($"errore   lettura utenze ({eccezione.Message})");
-
-                        // Se l'esecuzione arriva a questo punto, significa che si è verificato un errore durante la lettura dei dati delle utenze, quindi restituisce false.
-                        return false;
-                    }
-
-                    // Visualizza il messaggio di "inizio scrittura utenze".
-                    Log.VisualizzaMessaggio($"inizio   scrittura utenze");
-
-                    // Aggiorna il file di log ad "inizio scrittura utenze".
-                    Log.InserisceMessaggio($"inizio   scrittura utenze");
-
-                    try
-                    {
-                        // Sovrascrive i dati dell'aggiornamento.
-                        utenze.SovrascriveDati();
-
-                        // Visualizza il messaggio di "fine scrittura utenze".
-                        Log.VisualizzaMessaggio($"fine     scrittura utenze");
-
-                        // Aggiorna il file di log ad "fine scrittura utenze".
-                        Log.InserisceMessaggio($"fine     scrittura utenze");
-                    }
-                    catch (Exception eccezione)
-                    {
-                        // Visualizza il messaggio di "errore scrittura utenze".
-                        Log.VisualizzaMessaggio($"errore   scrittura utenze ({eccezione.Message})");
-
-                        // Aggiorna il file di log ad "errore scrittura utenze".
-                        Log.InserisceMessaggio($"errore   scrittura utenze ({eccezione.Message})");
-
-                        // Se l'esecuzione arriva a questo punto, significa che si è verificato un errore durante la scrittura dei dati delle utenze, quindi restituisce false.
-                        return false;
-                    }
-
-                    // Aggiorna il file di log ad "FINE AGGIORNAMENTO".
-                    Log.InserisceMessaggio($"FINE     AGGIORNAMENTO - {_aggiornamento}");
-
-                    // Visualizza il messaggio di "FINE AGGIORNAMENTO".
-                    Log.VisualizzaMessaggio($"FINE     AGGIORNAMENTO - {_aggiornamento}");
-                }
-
-                // Restituisce true.
-                return true;
-            }
-            // Se si verifica un'eccezione
-            catch
-            {
-                // Restituisce false.
-                return false;
-            }
-        }
-        #endregion
-
-        /// <summary>
-        /// Ottiene la lista degli aggiornamenti disponibili.
-        /// </summary>
-        /// <exception>Eccezione generata in caso di errore generico.</exception>
-        private void OttieneAggiornamentiDisponibili()
-        {
-            // Prova ad ottenere la lista degli aggiornamenti disponibili
-            try
-            {
-                // Pulisce la lista degli aggiornamenti disponibili
-                _disponibili.Clear();
-
-                // Ottiene tutti i files nella cartella specificata con il prefisso e l'estensione corretti, es. FROMPISACENTRO_(20210915190823).txt
-                string[] files = Directory.GetFiles(Configurazione.PercorsoFilesAggiornamento, $"{Configurazione.PrefissoFilesAggiornamento}*{Configurazione.SuffissoFilesAggiornamento}{Configurazione.EstensioneFilesAggiornamento}");
-
-                // Per ciascun file precedente
-                foreach (string file in files)
-                {
-                    // Estrae il solo nome del file da quello comprensivo del percorso
-                    string nomeFile = Path.GetFileName(file);
-
-                    // Estrae la parte della data dal nome del file
-                    string data = nomeFile.Substring(Configurazione.PrefissoFilesAggiornamento.Length, "yyyyMMdd".Length);
-
-                    // Verifica se la parte della data corrisponde al formato specificato
-                    if (DateTime.TryParseExact(data, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
-                    {
-                        // Aggiunge la parte della data alla lista degli aggiornamenti presenti
-                        _disponibili.Add(data);
-                    }
+                    string data = nome.Substring(prefisso.Length, formato.Length);
+                    if (DateTime.TryParseExact(data, formato, CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
+                        && string.CompareOrdinal(data, ultimo) > 0)
+                        ultimo = data;
                 }
             }
-            // Se si verifica un'eccezione
-            catch { }
-        }
-
-        /// <summary>
-        /// Acquisisce la lista degli aggiornamenti effettuati.
-        /// </summary>
-        /// <exception>Eccezione generata in caso di errore generico.</exception>
-        private void OttieneAggiornamentiEffettuati()
-        {
-            // Prova ad acquisire la lista degli aggiornamenti effettuati.
-            try
+            catch (DirectoryNotFoundException causa)
             {
-                // Pulisce la lista degli aggiornamenti effettuati.
-                _effettuati.Clear();
-
-                // Crea la query per acquisire gli odonimi
-                string query = $"SELECT aggiornamento FROM [{Configurazione.SchemaTari}].UTENTI_AGGIORNAMENTI";
-
-                // Crea il comando per acquisire la lista gli aggiornamenti effettuati.
-                using (SqlCommand comando = new(query, Database.Connessione))
-                {
-                    // Esegue il comando per acquisire la lista gli aggiornamenti effettuati.
-                    using (SqlDataReader lettore = comando.ExecuteReader())
-                    {
-                        // Legge i dati restituiti dal comando.
-                        while (lettore.Read())
-                        {
-                            // Aggiunge l'aggiornamento alla lista degli aggiornamenti effettuati.
-                            _effettuati.Add(lettore.GetString(0));
-                        }
-                    }
-                }
+                throw new ErroreProcedura("cartella aggiornamenti non presente", causa);
             }
-            // Se si verifica un'eccezione
-            catch
+            catch (UnauthorizedAccessException causa)
             {
-                // Nessuna azione richiesta
+                throw new ErroreProcedura("cartella aggiornamenti non accessibile", causa);
             }
-        }
-
-        /// <summary>
-        /// Ottiene l'aggiornamento pendente.
-        /// </summary>
-        public void OttieneAggiornamentoPendente()
-        {
-            // Tenta di ottenere l'aggiornamento pendente
-            try
+            catch (IOException causa)
             {
-                // Ottiene l'ultimo aggiornamento disponibile
-                OttieneUltimoAggiornamentoDisponibile();
-
-                // Ottiene la lista degli aggiornamenti effettuati
-                OttieneAggiornamentiEffettuati();
-
-                // Verifica se l'ultimo aggiornamento disponibile è presente nella lista degli aggiornamenti effettuati
-                if (_effettuati.Contains(_ultimoAggiornamentoDisponibile))
-                {
-                    // Assegna null all'aggiornamento pendente
-                    _aggiornamento = null;
-                }
-                else
-                {
-                    // Assegna l'ultimo aggiornamento disponibile all'aggiornamento pendente
-                    _aggiornamento = _ultimoAggiornamentoDisponibile;
-                }
+                throw new ErroreProcedura("errore di lettura della cartella aggiornamenti", causa);
             }
-            // Se si verifica un'eccezione
-            catch { }
-        }
 
-
-        /// <summary>
-        /// Ottiene la lista degli aggiornamenti pendenti.
-        /// </summary>
-        /// <exception>Eccezione generata in caso di errore generico.</exception>
-        public void OttieneAggiornamentiPendenti()
-        {
-            // Tenta di ottenere la lista degli aggiornamenti disponibili
-            try
-            {
-                // Ottiene la lista degli aggiornamenti disponibili
-                OttieneAggiornamentiDisponibili();
-
-                // Ottiene la lista degli aggiornamenti effettuati
-                OttieneAggiornamentiEffettuati();
-
-                // Ottiene la lista degli aggiornamenti pendenti
-                _pendenti = _disponibili.Except(_effettuati).ToList();
-
-                // Ordina la lista degli aggiornamenti pendenti
-                _pendenti.Sort();
-            }
-            // Se si verifica un'eccezione
-            catch { }
-        }
-
-        /// <summary>
-        /// Ottiene il nome completo del file di aggiornamento specificato.
-        /// </summary>
-        /// <param name="aggiornamento"></param>L'aggiornamento.
-        public string OttieneNomeFileAggiornamento(String aggiornamento)
-        {
-            // Restituisce il nome completo del file di aggiornamento
-            return Path.Combine(Configurazione.PercorsoFilesAggiornamento, $"{Configurazione.PrefissoFilesAggiornamento}{aggiornamento}{Configurazione.SuffissoFilesAggiornamento}{Configurazione.EstensioneFilesAggiornamento}");
-        }
-
-        #region Ottiene i records dell'aggiornamento
-        /// <summary>
-        /// Ottiene i records dell'aggiornamento.
-        /// </summary>
-        /// <returns><see langword="true"/> se l'operazione è andata a buon fine. In caso contrario, <see langword="false"/>.</returns>
-        public bool OttieneRecordsAggiornamento()
-        {
-            // Prova ad ottenere i records dell'aggiornamento
-            try
-            {
-                // Visualizza il messaggio di "inizio lettura utenze".
-                Log.VisualizzaMessaggio($"inizio  lettura utenze");
-
-                // Aggiorna il file di log ad "inizio lettura utenze".
-                Log.InserisceMessaggio($"inizio  lettura utenze");
-
-
-                // Aggiorna il file di log ad "fine lettura utenze".
-                Log.InserisceMessaggio($"fine    lettura utenze");
-
-                // Visualizza il messaggio di "fine lettura utenze".
-                Log.VisualizzaMessaggio($"fine    lettura utenze");
-
-                // Restituisce true.
-                return true;
-            }
-            // Se si verifica un'eccezione
-            catch
-            {
-                // Restituisce false.
-                return false;
-            }
-        } 
-        #endregion
-
-        private void OttieneUltimoAggiornamentoDisponibile()   // Definisce il metodo che restituisce la data più recente come stringa.
-        {
-            // Istanzia la lista degli aggiornamenti disponibili.
-            List<string> aggiornamentiDisponibili = new List<string>();
-
-            // Prova ad ottenere la lista degli aggiornamenti disponibili.
-            try
-            {
-                // Ottiene tutti i files nella cartella specificata con il prefisso e l'estensione corretti, es. FROMPISACENTRO_(20210915190823).txt
-                string[] files = Directory.GetFiles(Configurazione.PercorsoFilesAggiornamento, $"{Configurazione.PrefissoFilesAggiornamento}*{Configurazione.SuffissoFilesAggiornamento}{Configurazione.EstensioneFilesAggiornamento}");
-
-                // Per ciascun file precedente
-                foreach (string file in files)
-                {
-                    // Estrae il solo nome del file da quello comprensivo del percorso
-                    string nomeFile = Path.GetFileName(file);
-
-                    // Estrae la parte della data dal nome del file
-                    string data = nomeFile.Substring(Configurazione.PrefissoFilesAggiornamento.Length, "yyyyMMdd".Length);
-
-                    // Verifica se la parte della data corrisponde al formato specificato
-                    if (DateTime.TryParseExact(data, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
-                    {
-                        // Aggiunge la parte della data alla lista degli aggiornamenti disponibili
-                        aggiornamentiDisponibili.Add(data);
-                    }
-                }
-                // Se la lista degli aggiornamenti disponibili non è vuota
-                if (aggiornamentiDisponibili.Count > 0)
-                {
-                    // Ordina la lista degli aggiornamenti disponibili in ordine decrescente
-                    aggiornamentiDisponibili.Sort((a, b) => string.Compare(b, a));
-
-                    // Assegna il primo elemento della lista degli aggiornamenti disponibili all'ultimo aggiornamento disponibile
-                    _ultimoAggiornamentoDisponibile = aggiornamentiDisponibili[0];
-                }
-                else
-                {
-                    // Assegna null all'ultimo aggiornamento disponibile
-                    _ultimoAggiornamentoDisponibile = null;
-                }
-            }
-            // Se si verifica un'eccezione
-            catch { }
-            // Alla conclusione
-            finally
-            {
-                // dealloca la lista degli aggiornamenti disponibili
-                aggiornamentiDisponibili = null;
-            }
-        }
-
-        /// <summary>
-        /// Verifica se la cartella degli aggiornamenti è disponibile.
-        /// </summary>
-        /// <returns><see langword="true"/> se la cartella esiste. In caso contrario, <see langword="false"/>.</returns>
-        public bool VerificaCartella(out string errore)
-        {
-            // Prova a verificare la disponibilità della cartella degli aggiornamenti.
-            try
-            {
-                // Crea un oggetto di tipo DirectoryInfo per la cartella.
-                DirectoryInfo cartella = new(Configurazione.PercorsoFilesAggiornamento);
-
-                // Ottiene i files della cartella.
-                _ = cartella.GetFiles();
-
-                // Ottiene le cartelle della cartella.
-                _ = cartella.GetDirectories();
-
-                // Assegna l'errore come null
-                errore = null;
-
-                // Restituisce true.
-                return true;
-            }
-            // Se si verifica un'eccezione di tipo DirectoryNotFoundException
-            catch (DirectoryNotFoundException)
-            {
-                // Assegna l'errore di "cartella aggiornamenti non presente".
-                errore = "cartella aggiornamenti non presente";
-
-                // Restituisce false.
-                return false;
-            }
-            // Se si verifica un'eccezione di tipo UnauthorizedAccessException
-            catch (UnauthorizedAccessException)
-            {
-                // Assegna l'errore di "cartella aggiornamenti non accessibile".
-                errore = "cartella aggiornamenti non accessibile";
-                
-                // Restituisce false.
-                return false;
-            }
-            // Se si verifica un'eccezione generica
-            catch (Exception)
-            {
-                // Assegna l'errore di "cartella aggiornamenti non disponibile".
-                errore = "cartella aggiornamenti non disponibile";
-
-                // Restituisce false.
-                return false;
-            }
+            return ultimo;
         }
 
         #region CodiceConservato
