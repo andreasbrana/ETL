@@ -34,12 +34,14 @@ namespace ETL.TariUtentiSepi.Tests
             db.Esegue(@"
                 IF CONVERT(int, SERVERPROPERTY('ProductMajorVersion')) <> 16
                     OR CONVERT(int, SERVERPROPERTY('EngineEdition')) <> 4
-                    OR SERVERPROPERTY('InstanceName') <> N'SEPITEST'
+                    OR CONVERT(nvarchar(128), SERVERPROPERTY('InstanceName')) <> N'SEPITEST'
                     THROW 51000, 'Richiesto SQL Server 2022 Express su SEPITEST.', 1;");
             Console.WriteLine("Motore SQL Server " + db.Valore(
-                "SELECT CONCAT(SERVERPROPERTY('ProductVersion'), ' - ', SERVERPROPERTY('Edition'))"));
+                @"SELECT CONVERT(nvarchar(128), SERVERPROPERTY('ProductVersion')) + N' - ' +
+                         CONVERT(nvarchar(128), SERVERPROPERTY('Edition'))"));
 
             // Si eliminano solo gli oggetti per i quali CREATE è riuscito in questa esecuzione.
+            Console.WriteLine("Creazione database e login temporanei");
             db.Esegue($"CREATE DATABASE [{db.Nome}]");
             try
             {
@@ -71,11 +73,11 @@ namespace ETL.TariUtentiSepi.Tests
 
             foreach (string script in new[] { "CreazioneSchema.sql", "CreazioneTabelle.sql", "CreazioneStoredProcedure.sql" })
             {
+                Console.WriteLine($"[DDL] {script} - compatibilità 160");
                 string testo = File.ReadAllText(Path.Combine("Database", "DDL", script));
                 foreach (string batch in Regex.Split(testo, @"(?im)^[ \t]*GO[ \t]*\r?$"))
                     if (!string.IsNullOrWhiteSpace(batch))
                         Esegue(batch);
-                Console.WriteLine($"[DDL] {script} - compatibilità 160");
             }
 
             // DBCC CHECKIDENT richiede db_ddladmin sul database isolato.
