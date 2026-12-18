@@ -1,7 +1,22 @@
 ﻿using System;
+using System.Data.SqlClient;
 
 namespace ETL.TariUtentiSepi.Classi
 {
+    /// <summary>Diagnostica applicativa priva di valori del CSV e credenziali.</summary>
+    internal sealed class ErroreProcedura : InvalidOperationException
+    {
+        public ErroreProcedura(string messaggio, Exception causa = null) : base(messaggio, causa) { }
+
+        // I messaggi dei provider possono contenere dati del CSV, percorsi o informazioni di accesso.
+        public static string Descrive(Exception errore) => errore switch
+        {
+            ErroreProcedura => errore.Message,
+            SqlException sql => $"errore SQL {sql.Number}",
+            _ => $"errore imprevisto ({errore.GetType().Name})"
+        };
+    }
+
     // Definisce l'eccezione personalizzata NomeException
     public class NomeException : Exception
     {

@@ -1,0 +1,27 @@
+# Test di regressione P0.04
+
+Da Developer Command Prompt di Visual Studio 2022 v17.14, nella radice del repository, eseguire i comandi seguenti.
+
+```bat
+msbuild Tests\P0.04\VerificaP004.csproj /t:Rebuild /p:Configuration=Release
+Tests\P0.04\bin\Release\VerificaP004.exe
+```
+
+Il progetto compila anche l'applicazione. Ogni prova esegue il percorso che restituisce il codice di uscita a `Main`, con un INI, un log e file sintetici in una cartella temporanea dedicata. La suite restituisce `0` se tutte le prove riescono e `1` se almeno una fallisce.
+
+Le prove controllano il codice restituito, i messaggi in console e nel log, l'ordine delle chiamate e il rilascio del database. Coprono la guida, i parametri, la configurazione, la disponibilità del log e della cartella, la scelta del lotto più recente, la consultazione del registro, la lettura del CSV, il controllo della cardinalità e la scrittura. Verificano anche la distinzione tra un errore prima della scrittura e un errore di log dopo il commit.
+
+Le implementazioni di prova di `IDatabase` e `IUtenze` simulano l'accesso a SQL Server e l'esito della scrittura. Alcuni casi usano il parser reale o tentano la consultazione del registro con una connessione assente. Nessun test apre connessioni di rete o richiede dati operativi.
+
+## Collaudo su Windows con SQL Server isolato
+
+Usare esclusivamente dati sintetici e una configurazione di collaudo. Eseguire l'applicazione con `-a` e `-a -p`, leggere subito `$LASTEXITCODE` in PowerShell e confrontare log e contenuto di entrambe le tabelle prima e dopo ciascuna prova.
+
+| Scenario | Codice | Controllo |
+|---|---:|---|
+| Lotto nuovo e valido | 0 | Snapshot sostituito e lotto registrato nella stessa transazione |
+| Stesso lotto ripresentato | 0 | Nessuna modifica, log con lotto già acquisito |
+| File assente, CSV non conforme o riduzione oltre soglia | 1 | Nessun nuovo lotto e snapshot precedente invariato |
+| Lettura del registro negata | 1 | Nessun tentativo di caricamento |
+| Errore di copia o di inserimento nel registro | 1 | Verificare il rollback di entrambe le operazioni |
+| Connessione interrotta durante il commit | 1 | Accertare lo stato effettivo delle tabelle prima di riprovare |

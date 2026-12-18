@@ -13,7 +13,7 @@ ETL process to acquire, process, and update TARI (waste tax) user records from S
 <!-- Procedura ETL (*Extract, Transform, Load*) per acquisire, elaborare e aggiornare nel Sistema Informativo Ambientale del Comune di Pisa l'anagrafe degli utenti della Tassa sui Rifiuti (TARI) proveniente dal gestionale di SEPi S.p.A. (Società Entrate Pisa). -->
 
 > [!IMPORTANT]
-> The project is currently under development. Scripts for creating the database schema and tables are available. The executable starts and exits without importing any data. The operational steps described below reflect the intended behavior. See the [development status](#17-development-status) section for details.
+> The project is currently under development. The executable can replace the TARI snapshot and register a batch in SQL Server. Use an isolated test database and synthetic data until integration testing is complete. See the [development status](#17-development-status) section for details.
 
 ## Indice
 
@@ -244,8 +244,8 @@ flowchart TD
     Q -- Sì --> S[Commit]
     R --> X
     S --> F
-    F --> T([Fine])
-    X --> T
+    F --> T([Uscita 0])
+    X --> U([Uscita 1])
 ```
 
 ## 7. Modello dei dati
@@ -446,13 +446,30 @@ Dalla cartella di compilazione, avviare l'applicazione console in PowerShell.
 .\ETL.TariUtentiSepi.exe -a
 ```
 
-Il metodo `Main` avvia la procedura e ne registra le anomalie. La propagazione sistematica degli esiti al codice di uscita del processo è oggetto dell'intervento P0.04; un exit code 0 non costituisce ancora una prova del corretto caricamento.
+Leggere `$LASTEXITCODE` subito dopo il comando. Il log distingue un nuovo caricamento da un lotto già acquisito.
 
 ### 13.2 Scheduled execution
 
-Once data loading has been implemented and tested, you can use Windows *Task Scheduler* or the Municipality’s orchestration tools to schedule runs based on the availability of SEPi data feeds.
+Use `ETL.TariUtentiSepi.exe -a -p` for scheduled runs. The `-p` flag marks log entries with `|P|`. Both modes use the same exit codes. If a PowerShell script launches the process, pass the result back to the scheduler.
+
+```powershell
+& "$PSScriptRoot\ETL.TariUtentiSepi.exe" -a -p
+exit $LASTEXITCODE
+```
 
 Use a dedicated service account with limited permissions, manage concurrent runs, check the outcome of each run, and log events and anomalies.
+
+### 13.3 Exit codes (P0.04)
+
+| Exit code | Outcome |
+|---:|---|
+| `0` | New snapshot committed, or latest batch already recorded with no changes. The help command `-?` also returns `0`. |
+| `1` | Invalid arguments or configuration, unavailable log or database, inaccessible input directory, or no valid batch file. |
+| `1` | Batch lookup, CSV reading or validation, record count check, data loading, transaction or cleanup failed. |
+
+The ETL checks the most recent valid file name matching the configured prefix, an eight-digit `yyyyMMdd` date, suffix and extension. If that batch is already in `UTENTI_AGGIORNAMENTI`, it skips older files. If the registry query fails, it stops before reading the CSV or replacing data.
+
+A successful run ends with `CONCLUSIONE PROCEDURA`. On failure, check standard error and the log, when available, for `FALLIMENTO PROCEDURA`. A failure after a confirmed commit, such as a log write error, returns `1` and reports the committed batch. If the transaction outcome is uncertain, check both tables before retrying.
 
 ## 14. Error handling and data integrity
 
@@ -542,10 +559,10 @@ Use synthetic or properly anonymized data for development, testing, and demonstr
 | Configurazione operativa | Lettura INI disponibile; codifica e separatore terminale obbligatori (P0.03-bis); controllo percentuale della cardinalità configurabile |
 | Acquisizione del CSV e validazione del tracciato | Controlli strutturali e protezione dai flussi senza record implementati (P0.03); parser adeguato allo snapshot esaminato (P0.03-bis); tracciato da formalizzare con SEPi |
 | Elaborazione dei record | Da implementare |
-| Caricamento e gestione delle transazioni | Da implementare |
-| Registrazione degli aggiornamenti | Da implementare |
-| Logging applicativo e codici di uscita | Da implementare |
-| Test automatici | Test di regressione P0.03 e P0.03-bis predisposti in [Tests/P0.03](Tests/P0.03/) |
+| Caricamento e gestione delle transazioni | Caricamento transazionale implementato, da collaudare su SQL Server |
+| Registrazione degli aggiornamenti | Lotto e cardinalità registrati nella transazione di caricamento |
+| Logging applicativo e codici di uscita | Esito finale e codici di uscita implementati (P0.04, §13.3) |
+| Test automatici | [Parser e cardinalità](Tests/P0.03/) e [propagazione degli esiti](Tests/P0.04/) |
 | Collaudo funzionale | Da effettuare |
 
 ## 18. Technical documentation

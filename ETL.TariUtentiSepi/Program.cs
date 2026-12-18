@@ -1,417 +1,84 @@
-﻿using System;                         // Namespace principale
-using System.IO;                      // Namespace per la gestione dei file
-using System.Text;                    // Namespace per la gestione delle stringhe
-using System.Threading;               // Namespace per la gestione dei thread
-using ETL.TariUtentiSepi.Classi; // Namespace delle classi del progetto
+﻿using System;
+using System.Text;
+using ETL.TariUtentiSepi.Classi;
 
-// Namespace principale del progetto
 namespace it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari
 {
-    #region Classe Program
-    /// <summary>
-    /// Classe per l'importazione dei dati delle utenze Tari.
-    /// </summary>
-    internal class Program
+    internal static class Program
     {
-        #region Campi
-        // Definisce le costanti
-        private const int DURATA_SOSPENSIONE = 5000; // durata sospensione in millisecondi
-        private const int FALLIMENTO = 1;            // codice uscita processo per fallimento
+        private const int SUCCESSO = 0;
+        private const int FALLIMENTO = 1;
 
-        // Dichiara i campi
-        private Aggiornamenti _aggiornamenti = new();               // aggiornamenti dell'applicazione
-        private readonly Configurazione _configurazione = new();    // configurazione dell'applicazione
-        private IDatabase _database = new Database();               // database dell'applicazione
-        private readonly Log _log = new();                          // log dell'applicazione
-        private readonly string _indicatoreLancio;                  // carattere indicatore modo lancio
-        // private readonly Odonimi _odonimi;                       // odonimi dell'applicazione
-
-        // Enumerazione delle operazioni possibili
-        private enum Operazione
+        private static int Main(string[] args)
         {
-            aggiornamento = 0,
-            aggiornamento_pianificato = 1
-        }
-        #endregion
-
-        #region Metodi
-        #region AvviaProcedura
-        /// <summary>
-        /// Avvia la procedura.
-        /// </summary>
-        private void AvviaProcedura()
-        {
-            // Visualizza il messaggio di "AVVIO PROCEDURA"
-            _log.VisualizzaMessaggio("AVVIO PROCEDURA");
-
-            // Aggiorna il file di log per "AVVIO PROCEDURA"
-            _log.InserisceMessaggio("AVVIO PROCEDURA");
-        }
-        #endregion
-
-        #region ConcludeProcedura
-        /// <summary>
-        /// Conclude la procedura.
-        /// </summary>
-        private void ConcludeProcedura()
-        {
-            // Visualizza il messaggio di "conclusione procedura"
-            _log.VisualizzaMessaggio("CONCLUSIONE PROCEDURA");
-
-            // Aggiorna il file di log per "conclusione procedura"
-            _log.InserisceMessaggio("CONCLUSIONE PROCEDURA");
-
-            // Visualizza una riga divisoria
-            _log.VisualizzaRigaDivisoria();
-
-            // Aggiorna il file di log con riga divisoria
-            _log.InserisceRigaDivisoria(_configurazione.NomeFileLog);
-        }
-        #endregion
-
-        #region ImportaAggiornamento
-        /// <summary>
-        /// Importa l'aggiornamento.
-        /// </summary>
-        private void ImportaAggiornamento()
-        {
-            // Visualizza il messaggio di "ricerca  aggiornamento".
-            _log.VisualizzaMessaggio("ricerca  aggiornamento");
-
-            // Aggiorna il file di log per "ricerca  aggiornamento".
-            _log.InserisceMessaggio("ricerca  aggiornamento");
-
-            // Nel caso in cui c'è almeno un aggiornamento disponibile.
-            if (string.IsNullOrEmpty(_aggiornamenti.UltimoAggiornamentoDisponibile))
-            {
-                // Visualizza il messaggio di "nessun aggiornamento disponibile".
-                _log.VisualizzaMessaggio("nessun   aggiornamento disponibile");
-
-                // Aggiorna il file di log per "nessun aggiornamento disponibile".
-                _log.InserisceMessaggio("nessun   aggiornamento disponibile");
-            }
-            //
-            else
-            {
-                // Nel caso in cui l'operazione di aggiornamento fallisca
-                if (!_aggiornamenti.Importa())
-                {
-                    // Visualizza il messaggio di "arresto aggiornamento"
-                    _log.VisualizzaMessaggio("ARRESTO AGGIORNAMENTO");
-
-                    // Aggiorna il file di log per "arresto aggiornamento"
-                    _log.InserisceMessaggio("ARRESTO AGGIORNAMENTO");
-                }
-            }
-        }
-        #endregion
-
-        #region LeggeFileConfigurazione
-        /// <summary>
-        /// Legge il file di configurazione.
-        /// </summary>
-        private void LeggeFileConfigurazione()
-        {
-            // Se la configurazione non è leggibile
-            if (!_configurazione.Legge(out string errore))
-            {
-                // Visualizza un messaggio di avviso sulla console
-                Log.VisualizzaAvviso($"{errore}");
-
-                // Sospende l'esecuzione del programma per breve durata
-                Thread.Sleep(DURATA_SOSPENSIONE);
-
-                // Esce dal programma
-                Environment.Exit(FALLIMENTO);
-            }
-        }
-        #endregion
-
-        #region Main
-        /// <summary>
-        /// Punto di ingresso dell'applicazione.
-        /// </summary>
-        /// <param name="args">Argomenti passati alla procedura.</param>
-        static void Main(string[] args)
-        {
-            // Imposta l'output della console su UTF-8
             Console.OutputEncoding = Encoding.UTF8;
-
-            // Combina gli argomenti in un'unica stringa
-            string argomenti = string.Join(" ", args);
-
-            switch (argomenti.Trim())
-            {
-                case "-a":
-                    new Program(Operazione.aggiornamento);
-                    break;
-                case "-a -p":
-                    new Program(Operazione.aggiornamento_pianificato);
-                    break;
-                case "-?":
-                    Log.VisualizzaIntestazione();
-                    Log.VisualizzaHelp();
-                    break;
-                default:
-                    Log.VisualizzaIntestazione();
-                    string errore = string.IsNullOrEmpty(argomenti)
-                        ? "Parametri non inseriti."
-                        : $"Parametri \"{argomenti}\" non corretti.";
-                    Log.VisualizzaAvviso($"{errore}\n{Log.USO}");
-                    Environment.Exit(FALLIMENTO);
-                    break;
-            }
+            return Esegue(args, () => new Database(), (database, lotto) => new Utenze(database, lotto));
         }
-        #endregion
 
-        #region Costruttore
-        /// <summary>
-        /// Costruttore della classe
-        /// </summary>
-        /// <param name="operazione"></param>
-        private Program(Operazione operazione)
+        internal static int Esegue(string[] args, Func<IDatabase> creaDatabase,
+            Func<IDatabase, string, IUtenze> creaUtenze, string fileConfigurazione = null)
         {
-            // Visualizza l'intestazione sulla console.
             Log.VisualizzaIntestazione();
-
-            // Assegna il carattere indicatore del modo di lancio.
-            _indicatoreLancio = operazione == Operazione.aggiornamento_pianificato
-                ? Log.OPERAZIONE_PIANIFICATA
-                : Log.OPERAZIONE_NON_PIANIFICATA;
-
-            // Assegna l'indicatore di lancio all'oggetto log
-            _log.IndicatoreLancio = _indicatoreLancio;
-
-            // Verifica la presenza del file di configurazione.
-            VerificaFileConfigurazione();
-
-            // Legge la configurazione.
-            LeggeFileConfigurazione();
-
-            // Assegna il nome del file di log all'oggetto log
-            _log.NomeFile = _configurazione.NomeFileLog;
-
-            // Verifica il file di log
-            VerificaFileLog();
-
-            // Avvia la procedura.
-            AvviaProcedura();
-
-            // Verifica il database.
-            VerificaDatabase();
-
-            // Istanzia l'oggetto odonimi
-            // _odonimi = new(_configurazione, _database);
-
-            // Assegna la configurazione all'oggetto aggiornamenti
-            _aggiornamenti.Configurazione = _configurazione;
-
-            // Assegna il database all'oggetto aggiornamenti
-            _aggiornamenti.Database = _database;
-
-            // Assegna l'indicatore di lancio all'oggetto aggiornamenti
-            _aggiornamenti.IndicatoreLancio = _indicatoreLancio;
-
-            // Assegna il log all'oggetto aggiornamenti
-            _aggiornamenti.Log = _log;
-
-            /*
-            // Assegna gli odonimi all'oggetto aggiornamenti
-            _aggiornamenti.Odonimi = new Odonimi(_configurazione, _database);
-            */
-
-            // ----------------------------------------------------
-
-            // Verifica la cartella degli aggiornamenti.
-            VerificaCartellaAggiornamenti();
-
-            // Importa l'aggiornamento.
-            ImportaAggiornamento();
-
-            // Conclude la procedura.
-            ConcludeProcedura();
-        }
-        #endregion
-
-        #region VerificaCartellaAggiornamenti
-        /// <summary>
-        /// Verifica la cartella degli aggiornamenti.
-        /// </summary>
-        private void VerificaCartellaAggiornamenti()
-        {
-            // Visualizza il messaggio di "verifica cartella aggiornamenti"
-            _log.VisualizzaMessaggio("verifica cartella aggiornamenti");
-
-            // Aggiorna il file di log per "verifica cartella aggiornamenti"
-            _log.InserisceMessaggio("verifica cartella aggiornamenti");
-
-            // Verifica la disponibilià della cartella degli aggiornamenti
-            if (!_aggiornamenti.VerificaCartella(out string errore))
+            string argomenti = string.Join(" ", args).Trim();
+            if (argomenti == "-?")
             {
-                // Visualizza il messaggio di errore
-                _log.VisualizzaMessaggio(errore);
-
-                // Aggiorna il file di log con il messaggio di avviso
-                _log.InserisceMessaggio(errore);
-
-                // Visualizza il messaggio di "FALLIMENTO PROCEDURA"
-                _log.VisualizzaMessaggio("FALLIMENTO PROCEDURA");
-
-                // Aggiorna il file di log per "FALLIMENTO PROCEDURA"
-                _log.InserisceMessaggio("FALLIMENTO PROCEDURA");
-
-                // Visualizza una riga divisoria
-                _log.VisualizzaRigaDivisoria();
-
-                // Aggiorna il file di log con riga divisoria
-                _log.InserisceRigaDivisoria(_configurazione.NomeFileLog);
-
-                // Rilascia le risorse impegnate dall'oggetto aggiornamenti
-                _aggiornamenti = null;
-
-                // Sospende l'esecuzione del programma per breve durata
-                Thread.Sleep(DURATA_SOSPENSIONE);
-
-                // Esce dal programma
-                Environment.Exit(FALLIMENTO);
+                Log.VisualizzaHelp();
+                return SUCCESSO;
             }
 
-            // Visualizza il messaggio di "cartella aggiornamenti disponibile"
-            _log.VisualizzaMessaggio("cartella aggiornamenti disponibile");
-
-            // Aggiorna il file di log per "cartella aggiornamenti disponibile"
-            _log.InserisceMessaggio("cartella aggiornamenti disponibile");
-        }
-        #endregion
-
-        #region VerificaDatabase
-        /// <summary>
-        /// Verifica in database.
-        /// </summary>
-        private void VerificaDatabase()
-        {
-            // Visualizza il messaggio di "verifica database"
-            _log.VisualizzaMessaggio("verifica database");
-
-            // Aggiorna il file di log per "verifica database"
-            _log.InserisceMessaggio("verifica database");
-
-            // Assegna la configurazione all'oggetto database
-            _database.Configurazione = _configurazione;
-
-            // Connette il database
-            if (!_database.Connette(out string errore))
+            if (argomenti != "-a" && argomenti != "-a -p")
             {
-                // Visualizza il messaggio di errore
-                _log.VisualizzaMessaggio(errore);
-
-                // Aggiorna il file di log con il messaggio di avviso
-                _log.InserisceMessaggio(errore);
-
-                // Visualizza il messaggio di "FALLIMENTO PROCEDURA"
-                _log.VisualizzaMessaggio("FALLIMENTO PROCEDURA");
-
-                // Aggiorna il file di log per "FALLIMENTO PROCEDURA"
-                _log.InserisceMessaggio("FALLIMENTO PROCEDURA");
-
-                // Visualizza una riga divisoria
-                _log.VisualizzaRigaDivisoria();
-
-                _log.InserisceRigaDivisoria(_configurazione.NomeFileLog);
-
-                // Rilascia le risorse impegnate dall'oggetto database
-                _database = null;
-
-                // Sospende l'esecuzione del programma per breve durata
-                Thread.Sleep(DURATA_SOSPENSIONE);
-
-                // Esce dal programma
-                Environment.Exit(FALLIMENTO);
+                Console.Error.WriteLine(argomenti.Length == 0 ? "Parametri non inseriti." : "Parametri non corretti.");
+                Console.Error.WriteLine(Log.USO);
+                return FALLIMENTO;
             }
 
-            // Visualizza il messaggio di "database disponibile"
-            _log.VisualizzaMessaggio("database disponibile");
-
-            // Aggiorna il file di log per "database disponibile"
-            _log.InserisceMessaggio("database disponibile");
-        }
-        #endregion
-
-        #region VerificaFileConfigurazione
-        /// <summary>
-        /// Verifica la presenza del file di configurazione.
-        /// </summary>
-        private void VerificaFileConfigurazione()
-        {
-            // Nel caso in cui il file di configurazione non sia trovato
-            if (!_configurazione.VerificaFile())
+            Log log = new(argomenti == "-a -p");
+            EsitoImportazione? esito = null;
+            string lotto = null;
+            try
             {
-                // Visualizza un messaggio di avviso sulla console
-                Log.VisualizzaAvviso("File di configurazione non trovato.");
+                Configurazione configurazione = new(fileConfigurazione);
+                if (!configurazione.VerificaFile())
+                    throw new ErroreProcedura("File di configurazione non trovato.");
+                if (!configurazione.Legge(out string errore))
+                    throw new ErroreProcedura(errore ?? "Configurazione non valida.");
 
-                // Sospende l'esecuzione del programma per breve durata
-                Thread.Sleep(DURATA_SOSPENSIONE);
-
-                // Esce dal programma
-                Environment.Exit(FALLIMENTO);
-            }
-        }
-        #endregion
-
-        #region VerificaFileLog
-        /// <summary>
-        /// Verifica il file di log.
-        /// </summary>
-        private void VerificaFileLog()
-        {
-            // Nel caso in cui il file di log non sia trovato
-            if (!File.Exists(_configurazione.NomeFileLog))
-            {
-                // Crea il file di log e nel caso in cui l'operazione fallisce
-                if (!Log.CreaFile(_configurazione.NomeFileLog, out string errore))
+                log.Avvia(configurazione.NomeFileLog);
+                using (IDatabase database = creaDatabase())
                 {
-                    // Visualizza il messaggio di errore sulla console
-                    Log.VisualizzaAvviso(errore);
+                    database.Configurazione = configurazione;
+                    log.Registra("verifica database");
+                    if (!database.Connette(out errore))
+                        throw new ErroreProcedura(errore);
 
-                    // Sospende l'esecuzione del programma per breve durata
-                    Thread.Sleep(DURATA_SOSPENSIONE);
-
-                    // Esce dal programma
-                    Environment.Exit(FALLIMENTO);
+                    log.Registra("database disponibile");
+                    Aggiornamenti aggiornamenti = new(database, log, creaUtenze);
+                    (esito, lotto) = aggiornamenti.Importa();
                 }
-                // Nel caso in cui sia creato un nuovo file di log
-                else
+
+                // Segnalare il completamento solo dopo il rilascio del database.
+                if (esito == EsitoImportazione.Importato)
+                    log.Registra($"FINE AGGIORNAMENTO - {lotto}");
+
+                string messaggio = esito switch
                 {
-                    // Aggiorna il file di log con l'intestazione
-                    if (!_log.InserisceIntestazione())
-                    {
-                        // Esce dal programma
-                        Environment.Exit(FALLIMENTO);
-                    }
+                    EsitoImportazione.Importato => "aggiornamento importato",
+                    EsitoImportazione.GiaAcquisito => "lotto già acquisito, nessuna modifica",
+                    _ => throw new ErroreProcedura("esito importazione sconosciuto")
+                };
+                log.Conclude($"CONCLUSIONE PROCEDURA - {messaggio} - {lotto}");
+                return SUCCESSO;
+            }
+            catch (Exception eccezione)
+            {
+                string dettaglio = ErroreProcedura.Descrive(eccezione);
+                if (esito == EsitoImportazione.Importato)
+                    dettaglio = $"commit già confermato per il lotto {lotto} - {dettaglio}";
 
-                    // Aggiorna il file di log con "creazione file log"
-                    if (!_log.InserisceMessaggio("creazione file log"))
-                    {
-                        // Esce dal programma
-                        Environment.Exit(FALLIMENTO);
-                    }
-                    // Nel caso in cui il file di log è aggiornato con il messaggio di creazione
-                    else
-                    {
-                        // Visualizza il messaggio di "creazione file log"
-                        _log.VisualizzaMessaggio("creazione file log");
-
-                        // Visualizza riga divisoria
-                        _log.VisualizzaRigaDivisoria();
-
-                        // Aggiorna il file di log con una riga divisoria
-                        _log.InserisceRigaDivisoria(_configurazione.NomeFileLog);
-                    }
-                }
+                log.SegnalaFallimento(dettaglio);
+                return FALLIMENTO;
             }
         }
-        #endregion
-        #endregion
     }
-    #endregion
 }

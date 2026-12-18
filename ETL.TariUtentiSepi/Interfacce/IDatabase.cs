@@ -1,4 +1,5 @@
-﻿using System.Data.SqlClient;
+﻿using System;
+using System.Data.SqlClient;
 
 namespace ETL.TariUtentiSepi.Classi
 {
@@ -6,7 +7,7 @@ namespace ETL.TariUtentiSepi.Classi
     /// Definisce il contratto minimo per la gestione della connessione
     /// al database utilizzata dalla procedura di importazione.
     /// </summary>
-    internal interface IDatabase
+    internal interface IDatabase : IDisposable
     {
         /// <summary>
         /// Configurazione applicativa contenente i parametri di connessione
@@ -28,6 +29,11 @@ namespace ETL.TariUtentiSepi.Classi
         /// altrimenti <c>false</c>.
         /// </returns>
         bool Connette(out string errore);
+
+        /// <summary>
+        /// Restituisce false solo se la lettura del registro conferma l'assenza del lotto.
+        /// </summary>
+        bool LottoGiaAcquisito(string aggiornamento);
 
         /// <summary>
         /// Disconnette dal database.

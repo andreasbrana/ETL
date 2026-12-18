@@ -171,10 +171,9 @@ namespace ETL.TariUtentiSepi.Classi
         /// <summary>
         /// Costruttore della classe Configurazione.
         /// </summary>
-        public Configurazione()
+        public Configurazione(string nomeFileConfigurazione = null)
         {
-            // Assegna la configurazione.
-            _nomeFileConfigurazione = OttieneNomeFile();
+            _nomeFileConfigurazione = nomeFileConfigurazione ?? OttieneNomeFile();
         }
 
         /// <summary>
@@ -261,6 +260,7 @@ namespace ETL.TariUtentiSepi.Classi
                 // Se il separatore delle colonne dei files CSV di aggiornamento non è un singolo carattere
                 if (_separatoreCsv.Length != 1)
                 {
+                    errore = "Il parametro AGGIORNAMENTI-separatore_csv deve contenere un solo carattere.";
                     // Restituisce un esito negativo
                     return false;
                 }
@@ -473,7 +473,7 @@ namespace ETL.TariUtentiSepi.Classi
             catch (Exception eccezione)
             {
                 // Imposta il messaggio di errore
-                errore = $"Errore lettura configurazione ({eccezione.Message})";
+                errore = $"Errore lettura configurazione ({eccezione.GetType().Name})";
 
                 // Restituisce un esito negativo
                 return false;
@@ -600,7 +600,7 @@ namespace ETL.TariUtentiSepi.Classi
             catch (Exception eccezione)
             {
                 // Imposta il messaggio di errore
-                errore = eccezione.Message;
+                errore = $"Errore lettura configurazione ({eccezione.GetType().Name})";
 
                 // Restituisce null in caso di eccezione
                 return null;
