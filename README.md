@@ -154,9 +154,9 @@ Le specifiche di interscambio dovranno definire:
 
 1. Individuare il file e verificarne l'esistenza e l'accessibilità.
 2. Identificare il lotto e verificare se è già stato acquisito.
-3. Aprire il file con la codifica prevista.
-4. Verificare l'intestazione e la struttura del tracciato.
-5. Leggere progressivamente i record.
+3. Per un lotto nuovo, controllare la consegna secondo il [§12.3](#123-consegna-del-csv-p008). Aprire il CSV in lettura condivisa, escludendo scritture e sostituzioni su Windows.
+4. Verificare codifica, intestazione e struttura del tracciato.
+5. Leggere progressivamente i record e completare i riscontri sullo stesso flusso prima di aprire la transazione di caricamento.
 
 Se il flusso non soddisfa i requisiti di acquisizione, interrompere l'elaborazione e registrare l'anomalia.
 
@@ -247,8 +247,8 @@ flowchart TD
     C -- Sì --> D[Identificazione aggiornamento]
     D --> E{Lotto già acquisito?}
     E -- Sì --> F[Registrazione esito]
-    E -- No --> G[Lettura e validazione CSV]
-    G --> H{Flusso valido?}
+    E -- No --> G[Verifica consegna e lettura CSV]
+    G --> H{Flusso e controlli di consegna validi?}
     H -- No --> X
     H -- Sì --> I[Apertura transazione]
     I --> B1{Blocco esclusivo acquisito?}
@@ -351,6 +351,7 @@ ETL.TariUtentiSepi/
 │   ├── ETL.TariUtentiSepi.csproj
 │   └── Program.cs
 ├── Strumenti/
+│   ├── Crea-ManifestCsv.ps1
 │   └── Proteggi-PasswordSql.ps1
 ├── ETL.TariUtentiSepi.slnx
 ├── .gitattributes
@@ -439,7 +440,7 @@ La compilazione automatica non esegue il processo ETL e non accede al database. 
 
 Il workflow dedicato [Integration Tests – SQL Server 2022](.github/workflows/integration-sql2022.yml) si avvia manualmente da **Actions → Integration Tests – SQL Server 2022 → Run workflow**. Compila l'ETL in Release, installa SQL Server 2022 Express su Windows e applica il DDL del repository a un database temporaneo con compatibilità 160.
 
-Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05, 9 scenari P0.05-bis, 8 scenari P0.06 e 2 scenari P0.07. Il workflow li esegue con `-a` e `-a -p`, per un totale di 82 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
+Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05, 9 scenari P0.05-bis, 8 scenari P0.06, 2 scenari P0.07 e 15 scenari P0.08. Il workflow li esegue con `-a` e `-a -p`, per un totale di 112 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
 
 ### 11.4 Distribuzione
 
@@ -454,7 +455,7 @@ La configurazione operativa è letta da `Configurazione.cs` mediante un file INI
 | Sezione | Parametri |
 |---|---|
 | `[LOG]` | `file` |
-| `[AGGIORNAMENTI]` | `percorso`, `prefisso`, `suffisso`, `estensione`, `separatore_csv`, `codifica_csv`, `separatore_terminale_csv`, `riduzione_massima_cardinalita_percentuale` (opzionale) |
+| `[AGGIORNAMENTI]` | `percorso`, `prefisso`, `suffisso`, `estensione`, `separatore_csv`, `codifica_csv`, `separatore_terminale_csv`, `riduzione_massima_cardinalita_percentuale` (opzionale), `modalita_consegna` e `stabilita_csv_secondi` (§12.3) |
 | `[DATABASE]` | `server`, `nome`, `schema`, `autenticazione`. Solo per SQL occorrono anche `utente` e `file_password`. |
 
 ### 12.1 Credenziali e cifratura SQL Server (P0.06)
@@ -515,6 +516,42 @@ Il valore 10 è esclusivamente esemplificativo: non è un valore predefinito. Il
 > [!IMPORTANT]
 > Gestire separatamente le configurazioni di sviluppo, collaudo e produzione. Escludere dal repository le credenziali e le informazioni riservate.
 
+### 12.3 Consegna del CSV (P0.08)
+
+> [!IMPORTANT]
+> **Aggiornamento da P0.07.** Senza `modalita_consegna` l'ETL richiede un manifest per ogni nuovo lotto. SEPi fornisce attualmente il solo CSV. Per continuare a riceverlo aggiungere le righe seguenti alla sezione **esistente** `[AGGIORNAMENTI]` prima di aggiornare l'eseguibile. Non occorrono modifiche SQL.
+
+```ini
+modalita_consegna=solo_csv
+stabilita_csv_secondi=60
+```
+
+**Consegna transitoria.** In assenza del manifest l'ETL verifica che siano trascorsi almeno 60 secondi dall'ultima modifica UTC del CSV. Il parametro facoltativo `stabilita_csv_secondi` accetta interi positivi. Il valore predefinito è 60. Un file recente, con data futura o aperto in scrittura, determina codice `1` senza attendere. Riprovare dopo il completamento della consegna. L'ETL verifica anche la dimensione, la data di modifica e la posizione finale al termine della lettura. Se nel frattempo è comparso il manifest, richiede un nuovo avvio. Il log riporta `controllo=solo_csv` e un avviso di garanzie ridotte prima del caricamento.
+
+**Limite operativo.** Un file chiuso e stabile può essere incompleto. Con 100 record storici, una consegna troncata a 95 righe valide può superare una soglia di riduzione del 10%. Una copia può anche conservare la data di modifica originale. Concordare con chi trasferisce il flusso la scrittura in un file temporaneo, ad esempio `.csv.part`, e la rinomina al nome finale nella stessa cartella soltanto al termine del trasferimento. La soglia del §12.2 resta indipendente. Impostarla a 0 blocca anche le riduzioni legittime.
+
+**Consegna con riscontro all'origine.** Il formato seguente è una proposta da concordare con il produttore. Per renderlo obbligatorio impostare `modalita_consegna=manifest` e rimuovere `stabilita_csv_secondi`. Anche in `solo_csv` un manifest presente ha precedenza. Se il controllo è illeggibile, incompleto o incoerente, l'ETL blocca il lotto. Le chiavi di consegna duplicate, le modalità vuote o sconosciute e la sezione `[AGGIORNAMENTI]` duplicata impediscono l'avvio.
+
+Per `utenti_20261217_sepi.csv` il file di controllo adiacente si chiama `utenti_20261217_sepi.csv.manifest`. Usare un'unica riga ASCII senza BOM, al massimo 128 byte, con terminatore LF, CRLF o senza terminatore. I campi, in ordine, sono separati da `;`.
+
+```text
+SEPI1;yyyyMMdd;byte;record;sha256
+```
+
+- `SEPI1` identifica il formato. La data deve coincidere con il lotto selezionato.
+- `byte` è la dimensione dell'intero file. `record` è il conteggio atteso dall'estrazione sul gestionale, escluse intestazione e righe bianche. Entrambi sono interi decimali positivi senza zeri iniziali.
+- `sha256` contiene 64 cifre esadecimali calcolate sui byte originali, inclusi eventuale BOM e terminatori di riga. L'ETL calcola l'impronta sul flusso che alimenta il parser. Nel log `file_sha256` identifica invece il nome del file (§15.4).
+
+Esempio per il produttore con un conteggio indipendente di 100 record. Eseguire lo [script PowerShell](Strumenti/Crea-ManifestCsv.ps1) sul CSV definitivo **prima del trasferimento**, mai sulla copia ricevuta. Lo script pubblica il manifest tramite rinomina e rifiuta la sovrascrittura.
+
+```powershell
+.\Strumenti\Crea-ManifestCsv.ps1 -Csv '.\utenti_20261217_sepi.csv' -Lotto 20261217 -RecordAttesi 100
+```
+
+Trasferire i due file con nomi temporanei. Nella cartella di arrivo pubblicare il manifest per primo e il CSV per ultimo mediante rinomina. Proteggere entrambi con permessi di scrittura riservati al mittente autorizzato. Chi può sostituire entrambi può anche ricalcolare l'impronta. SHA-256 da solo non autentica la provenienza.
+
+In caso di errore di integrità, cercare `categoria=IntegritaSorgente`, verificare la consegna all'origine e ripetere sullo stesso lotto corretto. L'ETL restituisce `1` prima della transazione e non ripiega su un CSV precedente. Un lotto già registrato rimane un successo senza rilettura né scritture, anche se il manifest è stato archiviato. Per una rettifica di un lotto già pubblicato concordare un nuovo lotto.
+
 ## 13. Running the ETL process
 
 ### 13.1 Manual execution
@@ -544,6 +581,7 @@ Use a dedicated service account with limited permissions, manage concurrent runs
 |---:|---|
 | `0` | New snapshot committed and acknowledged, or latest batch already recorded with no changes. The help command `-?` also returns `0`. |
 | `1` | Invalid arguments or configuration, unavailable log or database, inaccessible input directory, or no valid batch file. |
+| `1` | Missing required manifest, failed source integrity check or unstable input file (§12.3). |
 | `1` | Batch lookup, CSV reading or validation, record count check, data loading, transaction or cleanup failed. |
 | `1` | Failed to acquire the application lock, unrecorded batch older than a published batch, or row count or registry mismatch. |
 
@@ -623,7 +661,7 @@ The final event reports `codice` (§13.3) and four counters. For example, a malf
 | `caricate` | Rows published by this run. Zero for a duplicate or a successful rollback. A confirmed commit retains its count even if the run returns 1. `incerto` means the outcome could not be established. |
 | `scartate` | Data rows read that failed validation. Unread rows, blank lines, header errors and a rollback do not count as rejected records. |
 
-Failure events include `categoria`. Check startup and access problems under `Argomenti`, `Configurazione`, `Log`, `Connessione` or `Autorizzazione` (SQL permission error 229). Input failures use `Ricerca`, `Lettura` or `Validazione`. Database operations use `Registro`, `Concorrenza`, `Integrita`, `Caricamento`, `Commit`, `Rollback` or `Rilascio`. Check standard error if configuration failed or the log was unavailable.
+Failure events include `categoria`. Check startup and access problems under `Argomenti`, `Configurazione`, `Log`, `Connessione` or `Autorizzazione` (SQL permission error 229). Input failures use `Ricerca`, `Lettura`, `Validazione` or `IntegritaSorgente` (§12.3). Database operations use `Registro`, `Concorrenza`, `Integrita`, `Caricamento`, `Commit`, `Rollback` or `Rilascio`. Check standard error if configuration failed or the log was unavailable.
 
 Only technical CSV names made up of the batch date, separators (`-`, `_`, `.`) and the words `test`, `sepi`, `tari`, `utenti`, `utenze` or `aggiornamento` appear in `file`. Otherwise `file_sha256` identifies the exact base name encoded in UTF-8. This fingerprint cannot verify file contents. Neither the directory nor CSV values belong in the log. Restrict access to the log and apply the Municipality’s retention policy.
 
@@ -658,13 +696,14 @@ Use synthetic or properly anonymized data for development, testing, and demonstr
 | Sicurezza delle connessioni e privilegi | Autenticazione Windows o SQL con DPAPI, TLS, ruolo dedicato e procedura di preparazione (P0.06) |
 | Configurazione operativa | Lettura INI disponibile; codifica e separatore terminale obbligatori (P0.03-bis); controllo percentuale della cardinalità configurabile |
 | Acquisizione del CSV e validazione del tracciato | Controlli strutturali e protezione dai flussi senza record implementati (P0.03); parser adeguato allo snapshot esaminato (P0.03-bis); tracciato da formalizzare con SEPi |
+| Integrità del file sorgente | Manifest con verifica del lotto, dimensione, SHA-256 e conteggio. Modalità transitoria esplicita per il solo CSV (P0.08, §12.3) |
 | Elaborazione dei record | Da implementare |
 | Caricamento e gestione delle transazioni | Blocco esclusivo, verifica del lotto e rollback (P0.05, §6.3) |
 | Registrazione degli aggiornamenti | Riconciliazione di CSV, tabella e registro prima del commit (P0.05) |
 | Errore durante il commit | Verifica del tentativo su una nuova sessione SQL, senza nuovo caricamento (P0.05-bis) |
 | Logging applicativo e codici di uscita | Esito e codici di uscita (§13.3), identificativo comune al registro SQL, durata, conteggi e categoria degli errori (P0.07, §15.4) |
 | Test automatici | [Parser e cardinalità](Tests/P0.03/) e [propagazione degli esiti](Tests/P0.04/) |
-| Collaudo di integrazione | [P0.04-bis, P0.05, P0.05-bis, P0.06 e P0.07](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
+| Collaudo di integrazione | [P0.04-bis, P0.05, P0.05-bis, P0.06, P0.07 e P0.08](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
 | Collaudo funzionale nell’ambiente operativo | Da effettuare |
 
 ## 18. Technical documentation
