@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 
 namespace ETL.TariUtentiSepi.Tests
 {
-    internal sealed class Program
+    internal sealed partial class Program
     {
         private const string Intestazione =
             "Codice soggetto;Cognome/Denominazione;Nome;Codice Fiscale;Partita IVA;Indirizzo residenza;" +
@@ -20,6 +20,7 @@ namespace ETL.TariUtentiSepi.Tests
         private readonly string _argomenti;
         private readonly string _cartella = Path.Combine(Path.GetTempPath(), "SEPi-" + Guid.NewGuid().ToString("N"));
         private string Eseguibile => Path.Combine(_cartella, "ETL.TariUtentiSepi.exe");
+        private string Ini => Path.ChangeExtension(Eseguibile, ".ini");
         private string Log => Path.Combine(_cartella, "esito.log");
         private static int _superati;
 
@@ -43,7 +44,7 @@ namespace ETL.TariUtentiSepi.Tests
                 foreach (string argomenti in new[] { "-a", "-a -p" })
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve());
 
-                Console.WriteLine($"P0.04-bis - {_superati} prove superate.");
+                Console.WriteLine($"P0.04-bis e P0.05 - {_superati} prove superate.");
                 return 0;
             }
             catch (Exception errore)
@@ -69,7 +70,7 @@ namespace ETL.TariUtentiSepi.Tests
                 string origine = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Path.GetFileName(Eseguibile));
                 File.Copy(origine, Eseguibile);
                 File.Copy(origine + ".config", Eseguibile + ".config");
-                File.WriteAllText(Path.ChangeExtension(Eseguibile, ".ini"), $@"[LOG]
+                File.WriteAllText(Ini, $@"[LOG]
 file={Log}
 [AGGIORNAMENTI]
 percorso={_cartella}
@@ -115,6 +116,8 @@ password={_db.Password}");
                 _db.Esegue($"GRANT INSERT ON {registro} TO [{_db.Utente}]");
 
                 Carica("Riprova dello stesso lotto dopo rollback", "20261203", "C", 3, 3);
+
+                VerificaP005();
             }
             finally
             {
@@ -138,7 +141,9 @@ password={_db.Password}");
 
         private void Carica(string caso, string lotto, string prefisso, int quanti, int lotti)
         {
-            Avvia(caso, lotto, Csv(prefisso, quanti), 0, "aggiornamento importato - " + lotto);
+            string log = Avvia(caso, lotto, Csv(prefisso, quanti), 0, "aggiornamento importato - " + lotto);
+            if (!log.Contains($"FINE AGGIORNAMENTO - {lotto} - righe riconciliate={quanti}"))
+                throw new InvalidDataException("Cardinalità riconciliata assente dal log.");
             _db.VerificaCaricamento(lotto, prefisso, quanti, lotti);
             Superato(caso, 0);
         }
@@ -159,11 +164,35 @@ password={_db.Password}");
         {
             Console.WriteLine($"[TEST] {_argomenti} - {caso}");
             File.Delete(Log);
+            PreparaCsv(lotto, input);
+            var risultato = EsegueProcesso();
+            string log = LeggeLog();
+            if (risultato.Codice != atteso || !log.Contains(messaggio) ||
+                !log.Contains(_argomenti == "-a" ? "| |" : "|P|"))
+                throw new InvalidDataException($"Exit code {risultato.Codice} (atteso {atteso}), log inatteso. " +
+                    "Ultimo evento: " + UltimoEvento(log));
+            VerificaEsito(log, atteso);
+            return log;
+        }
+
+        private string LeggeLog()
+        {
+            string log = File.Exists(Log) ? File.ReadAllText(Log) : "";
+            if (log.Contains(_db.Password))
+                throw new InvalidDataException("Credenziali nel log.");
+            return log;
+        }
+
+        private void PreparaCsv(string lotto, string input)
+        {
             foreach (string file in Directory.GetFiles(_cartella, "*.csv"))
                 File.Delete(file);
             if (input != null)
                 File.WriteAllText(Path.Combine(_cartella, $"test_{lotto}_sepi.csv"), input, Encoding.GetEncoding(1252));
+        }
 
+        private (int Codice, string Testo) EsegueProcesso()
+        {
             using var processo = Process.Start(new ProcessStartInfo(Eseguibile, _argomenti)
             {
                 UseShellExecute = false,
@@ -180,19 +209,18 @@ password={_db.Password}");
                 throw new InvalidDataException("Timeout dell'ETL.");
             }
 
-            string log = File.Exists(Log) ? File.ReadAllText(Log) : "";
             string console = uscita.Result + errori.Result;
-            if (console.Contains(_db.Password) || log.Contains(_db.Password))
+            if (console.Contains(_db.Password))
                 throw new InvalidDataException("Credenziali nella diagnostica.");
-            string esito = atteso == 0 ? "CONCLUSIONE PROCEDURA" : "FALLIMENTO PROCEDURA";
-            if (processo.ExitCode != atteso || !log.Contains(messaggio) ||
-                !log.Contains(_argomenti == "-a" ? "| |" : "|P|"))
-                throw new InvalidDataException($"Exit code {processo.ExitCode} (atteso {atteso}), log inatteso. " +
-                    "Ultimo evento: " + UltimoEvento(log));
-            foreach (string testo in new[] { log, console })
-                if (!testo.Contains(esito) || Regex.Matches(testo, "CONCLUSIONE PROCEDURA|FALLIMENTO PROCEDURA").Count != 1)
-                    throw new InvalidDataException("Esito finale mancante o contraddittorio.");
-            return log;
+            VerificaEsito(console, processo.ExitCode);
+            return (processo.ExitCode, console);
+        }
+
+        private static void VerificaEsito(string testo, int codice)
+        {
+            string esito = codice == 0 ? "CONCLUSIONE PROCEDURA" : "FALLIMENTO PROCEDURA";
+            if (!testo.Contains(esito) || Regex.Matches(testo, "CONCLUSIONE PROCEDURA|FALLIMENTO PROCEDURA").Count != 1)
+                throw new InvalidDataException("Esito finale mancante o contraddittorio.");
         }
 
         private static string UltimoEvento(string log)
@@ -201,9 +229,10 @@ password={_db.Password}");
             return Array.FindLast(righe, r => r.Contains("PROCEDURA - ")) ?? "nessun esito";
         }
 
-        private void Superato(string caso, int codice)
+        private void Superato(string caso, params int[] codici)
         {
             _superati++;
+            string codice = string.Join(", ", codici);
             Console.WriteLine($"[PASS] {_argomenti} - {caso} - exit {codice}");
             string riepilogo = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
             if (!string.IsNullOrEmpty(riepilogo))
