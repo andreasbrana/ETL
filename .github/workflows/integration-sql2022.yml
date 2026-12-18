@@ -22,8 +22,17 @@ jobs:
       - name: Configurazione MSBuild
         uses: microsoft/setup-msbuild@v3
 
+      - name: Compilazione Release dell'ETL e del collaudo
+        run: msbuild Tests/P0.04-bis/VerificaP004Bis.csproj /t:Rebuild /p:Configuration=Release /verbosity:minimal
+
       - name: Installazione istanza locale SQL Server 2022 Express
         shell: pwsh
         env:
           TIPO_RUNNER: ${{ runner.environment }}
         run: ./Tests/P0.04-bis/InstallaSql.ps1
+
+      - name: Verifica ETL, codici di uscita e integrità delle tabelle
+        shell: pwsh
+        env:
+          TIPO_RUNNER: ${{ runner.environment }}
+        run: ./Tests/P0.04-bis/bin/Release/VerificaP004Bis.exe
