@@ -42,9 +42,12 @@ namespace ETL.TariUtentiSepi.Tests
             try
             {
                 foreach (string argomenti in new[] { "-a", "-a -p" })
+                {
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve());
+                    DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(proveCommit: true));
+                }
 
-                Console.WriteLine($"P0.04-bis e P0.05 - {_superati} prove superate.");
+                Console.WriteLine($"P0.04-bis, P0.05 e P0.05-bis - {_superati} prove superate.");
                 return 0;
             }
             catch (Exception errore)
@@ -62,7 +65,7 @@ namespace ETL.TariUtentiSepi.Tests
             }
         }
 
-        private void EsegueProve()
+        private void EsegueProve(bool proveCommit = false)
         {
             Directory.CreateDirectory(_cartella);
             try
@@ -87,6 +90,12 @@ nome={_db.Nome}
 schema=tari_utenti_sepi
 utente={_db.Utente}
 password={_db.Password}");
+
+                if (proveCommit)
+                {
+                    VerificaP005Bis();
+                    return;
+                }
 
                 Carica("Prima acquisizione", "20261201", "A", 4, 1);
                 Carica("Sostituzione alla soglia del 25%", "20261202", "B", 3, 2);
