@@ -57,11 +57,19 @@ $opzioni = @{
     NotAfter = (Get-Date).AddDays(1)
 }
 $certificato = New-SelfSignedCertificate @opzioni
-$chiave = Join-Path "$env:ProgramData\Microsoft\Crypto\RSA\MachineKeys" $certificato.PrivateKey.CspKeyContainerInfo.UniqueKeyContainerName
-$acl = Get-Acl -LiteralPath $chiave
-$acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
-    $servizio.StartName, 'Read', 'Allow'))
-Set-Acl -LiteralPath $chiave -AclObject $acl
+# PowerShell 7 può esporre la chiave CSP tramite un wrapper CNG privo di CspKeyContainerInfo.
+# Risolvere un solo file dal contenitore del certificato. Mai impostare ACL sulla cartella.
+$contenitore = (& certutil.exe -store My $certificato.Thumbprint | Out-String)
+if ($LASTEXITCODE -ne 0) { throw 'Lettura del contenitore TLS non riuscita.' }
+$cartellaChiavi = Join-Path $env:ProgramData 'Microsoft\Crypto\RSA\MachineKeys'
+$chiavi = @(Get-ChildItem -LiteralPath $cartellaChiavi -File -Force |
+    Where-Object { $contenitore.Contains($_.Name) })
+if ($chiavi.Count -ne 1) { throw 'Impossibile identificare univocamente il file della chiave TLS.' }
+$chiave = $chiavi[0].FullName
+$sid = [Security.Principal.NTAccount]::new($servizio.StartName).Translate(
+    [Security.Principal.SecurityIdentifier])
+& icacls.exe $chiave /grant ("*{0}:(R)" -f $sid.Value) | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'Autorizzazione della chiave TLS non riuscita.' }
 $pubblico = Join-Path $env:RUNNER_TEMP 'SEPITEST.cer'
 Export-Certificate -Cert $certificato -FilePath $pubblico | Out-Null
 Import-Certificate -FilePath $pubblico -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
