@@ -34,6 +34,14 @@ jobs:
           -m
           -verbosity:minimal
 
+      - name: Compilazione test di regressione del parser
+        shell: pwsh
+        run: msbuild Tests/P0.03/VerificaP003.csproj /t:Rebuild /p:Configuration=Release
+
+      - name: Esecuzione test di regressione del parser
+        shell: pwsh
+        run: "& './Tests/P0.03/bin/Release/VerificaP003.exe'"
+
       - name: Preparazione artefatti di compilazione
         shell: pwsh
         run: |
