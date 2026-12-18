@@ -31,7 +31,7 @@ ETL process to acquire, process, and update TARI (waste tax) user records from S
 12. [Configurazione](#12-configurazione)
 13. [Esecuzione della procedura](#13-esecuzione-della-procedura)
 14. [Gestione degli errori e integrità dei dati](#14-gestione-degli-errori-e-integrità-dei-dati)
-15. [Tracciabilità degli aggiornamenti](#15-tracciabilità-degli-aggiornamenti)
+15. [Tracking updates](#15-tracking-updates)
 16. [Security and personal data protection](#16-security-and-personal-data-protection)
 17. [Stato di sviluppo](#17-stato-di-sviluppo)
 18. [Technical documentation](#18-technical-documentation)
@@ -475,11 +475,11 @@ Prevedere un'identità di servizio dedicata con permessi limitati, la gestione d
 
 La procedura dovrà pubblicare i dati e registrare il lotto in modo atomico. In caso di errore dovrà annullare le operazioni incomplete, conservare l'ultimo insieme di dati valido e consentire un nuovo tentativo. Il controllo dei lotti dovrà impedire acquisizioni duplicate anche in caso di esecuzioni concorrenti.
 
-## 15. Tracciabilità degli aggiornamenti
+## 15. Tracking updates
 
-La tabella `UTENTI_AGGIORNAMENTI` consente di registrare identificativo, cardinalità e data e ora di ciascun lotto. Le query seguenti sono consultabili dopo la creazione delle tabelle.
+The `UTENTI_AGGIORNAMENTI` table can store the ID, record count, and timestamp of each batch. You can run the following queries once the tables have been created.
 
-### 15.1 Storico degli aggiornamenti
+### 15.1 Update history
 
 ```sql
 SELECT aggiornamento, cardinalita, data_ora
@@ -487,7 +487,7 @@ FROM tari_utenti_sepi.UTENTI_AGGIORNAMENTI
 ORDER BY data_ora DESC, aggiornamento DESC;
 ```
 
-### 15.2 Ultimo aggiornamento registrato
+### 15.2 Most recent recorded update
 
 ```sql
 SELECT TOP (1) aggiornamento, cardinalita, data_ora
@@ -495,23 +495,23 @@ FROM tari_utenti_sepi.UTENTI_AGGIORNAMENTI
 ORDER BY data_ora DESC, aggiornamento DESC;
 ```
 
-### 15.3 Cardinalità della tabella delle utenze
+### 15.3 Row count in the `UTENTI` table
 
 ```sql
 SELECT COUNT_BIG(*) AS cardinalita
 FROM tari_utenti_sepi.UTENTI;
 ```
 
-Il conteggio riguarda tutte le righe presenti in tabella. La corrispondenza con la cardinalità dell'ultimo lotto dipende dalla strategia di aggiornamento adottata.
+This query counts all rows in the table. Whether the count matches the number of records in the latest batch depends on the update strategy.
 
-### 15.4 Registrazione degli eventi applicativi
+### 15.4 Application event logging
 
-Per ricostruire ogni elaborazione, i log dovranno riportare:
+To make it possible to reconstruct each run, the logs must include the following information.
 
-- Data e ora di avvio, identificativo del lotto e nome del file.
-- Numero di record letti, validati, caricati e scartati.
-- Durata dell'elaborazione ed esito finale.
-- Informazioni diagnostiche sulle anomalie, nel rispetto del principio di minimizzazione dei dati personali.
+- Start date and time, batch ID, and file name.
+- Number of records read, validated, loaded, and rejected.
+- Processing time and final outcome.
+- Diagnostic details about any anomalies, in accordance with the principle of data minimization.
 
 ## 16. Security and personal data protection
 
