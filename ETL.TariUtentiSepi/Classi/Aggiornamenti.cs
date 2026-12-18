@@ -9,9 +9,9 @@ namespace ETL.TariUtentiSepi.Classi
     {
         private readonly IDatabase _database;
         private readonly Log _log;
-        private readonly Func<IDatabase, string, IUtenze> _creaUtenze;
+        private readonly Func<IDatabase, string, Esecuzione, IUtenze> _creaUtenze;
 
-        public Aggiornamenti(IDatabase database, Log log, Func<IDatabase, string, IUtenze> creaUtenze)
+        public Aggiornamenti(IDatabase database, Log log, Func<IDatabase, string, Esecuzione, IUtenze> creaUtenze)
         {
             _database = database;
             _log = log;
@@ -20,33 +20,40 @@ namespace ETL.TariUtentiSepi.Classi
 
         public (EsitoImportazione Esito, string Lotto, int Cardinalita) Importa()
         {
+            Esecuzione esecuzione = _log.Esecuzione;
             _log.Registra("ricerca aggiornamento");
-            string lotto = OttieneUltimoAggiornamentoDisponibile();
+            esecuzione.Fase = Fase.Ricerca;
+            string lotto = OttieneUltimoAggiornamentoDisponibile(out string nomeFile);
             if (lotto == null)
                 throw new ErroreProcedura("nessun aggiornamento disponibile");
 
+            esecuzione.Seleziona(lotto, nomeFile);
             _log.Registra($"verifica registro aggiornamenti - {lotto}");
+            esecuzione.Fase = Fase.Registro;
             if (_database.LottoGiaAcquisito(lotto))
                 return (EsitoImportazione.GiaAcquisito, lotto, 0);
 
             _log.Registra($"INIZIO AGGIORNAMENTO - {lotto}");
-            IUtenze utenze = _creaUtenze(_database, lotto);
             _log.Registra("inizio lettura utenze");
+            esecuzione.Fase = Fase.Lettura;
+            IUtenze utenze = _creaUtenze(_database, lotto, esecuzione);
             utenze.OttieneDati();
             _log.Registra("fine lettura utenze");
 
             _log.Registra("inizio scrittura utenze");
+            esecuzione.Fase = Fase.Caricamento;
             var risultato = utenze.SovrascriveDati();
             return (risultato.Esito, lotto, risultato.Cardinalita);
         }
 
-        private string OttieneUltimoAggiornamentoDisponibile()
+        private string OttieneUltimoAggiornamentoDisponibile(out string nomeFile)
         {
             Configurazione configurazione = _database.Configurazione;
             string prefisso = configurazione.PrefissoFilesAggiornamento;
             string coda = configurazione.SuffissoFilesAggiornamento + configurazione.EstensioneFilesAggiornamento;
             const string formato = "yyyyMMdd";
             string ultimo = null;
+            nomeFile = null;
 
             // Un'unica scansione completa. Se l'enumerazione fallisce, non usare
             // il risultato parziale e non confondere l'errore con una cartella vuota.
@@ -63,7 +70,10 @@ namespace ETL.TariUtentiSepi.Classi
                     string data = nome.Substring(prefisso.Length, formato.Length);
                     if (DateTime.TryParseExact(data, formato, CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
                         && string.CompareOrdinal(data, ultimo) > 0)
+                    {
                         ultimo = data;
+                        nomeFile = nome;
+                    }
                 }
             }
             catch (DirectoryNotFoundException causa)

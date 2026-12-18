@@ -2,7 +2,6 @@ using System;
 using System.Data.SqlClient;
 using System.Diagnostics;
 using System.IO;
-using System.Text.RegularExpressions;
 using System.Threading;
 using ETL.TariUtentiSepi.Classi;
 using Applicazione = it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari.Program;
@@ -35,14 +34,14 @@ namespace ETL.TariUtentiSepi.Tests
             string utenti = _db.Utenti();
             string registro = _db.Registro();
             ProvaCommit("Disconnessione prima del COMMIT", "20261202", "B",
-                t => InterrompeSessione(t, prima: true), "lotto assente dopo la riconnessione, ripetizione consentita");
+                t => InterrompeSessione(t, prima: true), "lotto assente dopo la riconnessione, ripetizione consentita", "0");
             if (_db.Utenti() != utenti || _db.Registro() != registro)
                 throw new InvalidDataException("Tabelle alterate dopo l'interruzione prima del COMMIT.");
             Superato("Disconnessione prima del COMMIT", 1);
             Carica("Riprova del lotto assente", "20261202", "B", 3, 2);
 
             Guid id = ProvaCommit("Risposta persa dopo il COMMIT", "20261203", "C",
-                t => InterrompeSessione(t, prima: false), "commit confermato dopo la riconnessione, righe riconciliate=3");
+                t => InterrompeSessione(t, prima: false), "commit confermato dopo la riconnessione, righe riconciliate=3", "3");
             _db.VerificaCaricamento("20261203", "C", 3, 3);
             if ((Guid)_db.Valore($"SELECT id_esecuzione FROM {RegistroSql} WHERE aggiornamento = '20261203'") != id)
                 throw new InvalidDataException("Identificativo nel log diverso da quello persistito.");
@@ -112,7 +111,8 @@ namespace ETL.TariUtentiSepi.Tests
 
         // Usa l'entry point applicativo e sostituisce solo l'invio del COMMIT.
         // Nessuna opzione di simulazione è accessibile tramite INI o riga di comando.
-        private Guid ProvaCommit(string caso, string lotto, string prefisso, Action<SqlTransaction> invia, string messaggio)
+        private Guid ProvaCommit(string caso, string lotto, string prefisso, Action<SqlTransaction> invia,
+            string messaggio, string caricate = "incerto")
         {
             Console.WriteLine($"[TEST] {_argomenti} - {caso}");
             File.Delete(Log);
@@ -146,7 +146,7 @@ namespace ETL.TariUtentiSepi.Tests
                 Console.SetOut(console);
                 Console.SetError(console);
                 codice = Applicazione.Esegue(_argomenti.Split(' '), () => new Database(),
-                    (db, data) => new Utenze(db, data, Conferma), Ini);
+                    (db, data, esecuzione) => new Utenze(db, data, esecuzione, Conferma), Ini);
             }
             finally
             {
@@ -157,18 +157,20 @@ namespace ETL.TariUtentiSepi.Tests
             if (erroreProva != null)
                 throw erroreProva;
             string log = LeggeLog();
-            if (codice != 1 || tentativi != 1 || console.ToString().Contains(_db.Password))
+            VerificaRiservatezza(console.ToString());
+            if (codice != 1 || tentativi != 1)
                 throw new InvalidDataException("Codice, tentativi di commit o riservatezza non conformi.");
             foreach (string testo in new[] { log, console.ToString() })
             {
                 VerificaEsito(testo, 1);
                 if (testo.Contains(dettaglioRiservato))
                     throw new InvalidDataException("Dettaglio riservato nella diagnostica.");
-                if (!testo.Contains("errore al commit del lotto " + lotto) || !testo.Contains(messaggio) ||
+                if (!testo.Contains($"categoria=Commit lette=3 validate=3 caricate={caricate} scartate=0") ||
+                    !testo.Contains("errore al commit del lotto " + lotto) || !testo.Contains(messaggio) ||
                     testo.Contains("FINE AGGIORNAMENTO") || testo.Contains("Rollback non riuscito"))
                     throw new InvalidDataException("Diagnostica commit inattesa. Ultimo evento: " + UltimoEvento(log));
             }
-            return Guid.Parse(Regex.Match(log, @"esecuzione=([0-9a-f-]{36})").Groups[1].Value);
+            return VerificaTraccia(log, console.ToString(), codice);
         }
     }
 }

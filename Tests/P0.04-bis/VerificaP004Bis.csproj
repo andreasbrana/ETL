@@ -23,6 +23,7 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="Sicurezza.cs" />
+    <Compile Include="Tracciabilita.cs" />
     <Compile Include="EsitoCommit.cs" />
     <Compile Include="ConcorrenzaERiconciliazione.cs" />
     <Compile Include="DatabaseDiProva.cs" />

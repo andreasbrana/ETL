@@ -19,7 +19,7 @@ namespace ETL.TariUtentiSepi.Tests
             try
             {
                 VerificaInvarianza("Timeout del blocco esclusivo", "20261204", Csv("D", 3),
-                    "timeout del blocco di caricamento");
+                    "timeout del blocco di caricamento", riepilogo: "categoria=Concorrenza");
             }
             finally
             {
@@ -145,6 +145,12 @@ namespace ETL.TariUtentiSepi.Tests
                 log.Contains("Rollback non riuscito"))
                 throw new InvalidDataException("Log condiviso incompleto o rollback fallito.");
 
+            Guid idA = IdEsecuzione(a.Testo), idB = IdEsecuzione(b.Testo);
+            if (idA == idB)
+                throw new InvalidDataException("Le due esecuzioni concorrenti hanno lo stesso identificativo.");
+            string logA = EventiDi(log, idA), logB = EventiDi(log, idB);
+            VerificaTraccia(logA, a.Testo, a.Codice);
+            VerificaTraccia(logB, b.Testo, b.Codice);
             if (stessoLotto)
             {
                 if (a.Codice != 0 || b.Codice != 0 || !log.Contains("lotto già acquisito, nessuna modifica") ||
@@ -152,6 +158,10 @@ namespace ETL.TariUtentiSepi.Tests
                     a.Testo.Contains("nessuna modifica") == b.Testo.Contains("nessuna modifica"))
                     throw new InvalidDataException("Attesi un caricamento e un duplicato senza scritture.");
                 _db.VerificaCaricamento("20261205", "E", 4, 5);
+                bool primoImportato = a.Testo.Contains("aggiornamento importato");
+                VerificaPubblicazione(primoImportato ? logA : logB, "20261205", 4);
+                if (!(primoImportato ? logB : logA).Contains("lette=4 validate=4 caricate=0 scartate=0"))
+                    throw new InvalidDataException("Il secondo processo ha attribuito a sé il caricamento.");
             }
             else
             {
@@ -164,6 +174,11 @@ namespace ETL.TariUtentiSepi.Tests
                     !(precedenteImportato || precedenteSuperato))
                     throw new InvalidDataException("Esito errato per i lotti concorrenti.");
                 _db.VerificaCaricamento("20261207", "G", 10001, precedenteImportato ? 7 : 6);
+                VerificaPubblicazione(logA, "20261207", 10001);
+                if (precedenteImportato)
+                    VerificaPubblicazione(logB, "20261206", 5);
+                else if (!logB.Contains("categoria=Concorrenza lette=5 validate=5 caricate=0 scartate=0"))
+                    throw new InvalidDataException("Conteggi errati per il lotto superato.");
             }
             Superato(caso, a.Codice, b.Codice);
         }
