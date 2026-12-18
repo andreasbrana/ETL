@@ -392,7 +392,7 @@ msbuild ETL.TariUtentiSepi\ETL.TariUtentiSepi.csproj /t:Rebuild /p:Configuration
 
 Il workflow [Build .NET Framework 4.8](https://github.com/andreasbrana/ETL.TariUtentiSepi/actions/workflows/build-net48.yml) compila il progetto in configurazione `Release` mediante MSBuild in un ambiente Windows Server 2022. Si attiva sui push e sulle pull request verso `main` e può essere avviato manualmente. Il badge Build Status mostra l'esito del workflow sul branch `main`.
 
-Dopo ogni compilazione riuscita, il workflow pubblica un archivio denominato `ETL.TariUtentiSepi-net48-Release-<run_number>-<run_attempt>`, conservato per 30 giorni. L'archivio contiene l'eseguibile, il file `ETL.TariUtentiSepi.exe.config`, le eventuali DLL e i file PDB di compilazione, la licenza e un riferimento al commit sorgente (`SOURCE.txt`). Non include il file INI operativo, i CSV di produzione o i log applicativi.
+Prima della pubblicazione il workflow esegue i [test di propagazione degli esiti](Tests/P0.04/) con dati sintetici. Se i test riescono, il workflow pubblica un archivio denominato `ETL.TariUtentiSepi-net48-Release-<run_number>-<run_attempt>`, conservato per 30 giorni. L'archivio contiene l'eseguibile, il file `ETL.TariUtentiSepi.exe.config`, le eventuali DLL e i file PDB di compilazione, la licenza e un riferimento al commit sorgente (`SOURCE.txt`). Non include il file INI operativo, i CSV di produzione o i log applicativi.
 
 Per scaricare l'archivio, accedere a **Actions**, selezionare il workflow e la relativa esecuzione, quindi scegliere l'artefatto nella sezione **Artifacts**. È necessario essere autenticati su GitHub e disporre dell'accesso in lettura al repository.
 

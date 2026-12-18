@@ -51,6 +51,14 @@ jobs:
           Copy-Item -LiteralPath 'LICENSE' -Destination $artifactDir -ErrorAction Stop
           Set-Content -LiteralPath (Join-Path $artifactDir 'SOURCE.txt') -Value "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/commit/$env:GITHUB_SHA" -Encoding utf8
 
+      - name: Compilazione test di propagazione degli esiti
+        shell: pwsh
+        run: msbuild Tests/P0.04/VerificaP004.csproj /p:Configuration=Release /verbosity:minimal
+
+      - name: Verifica esiti del processo ETL
+        shell: pwsh
+        run: "& './Tests/P0.04/bin/Release/VerificaP004.exe'"
+
       - name: Pubblicazione artefatti di compilazione
         uses: actions/upload-artifact@v7
         with:
