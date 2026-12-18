@@ -40,7 +40,7 @@ La cartella `DDL` (Data Definition Language) contiene gli script per la definizi
 |---|---|
 | [CreazioneSchema.sql](DDL/CreazioneSchema.sql) | Crea lo schema applicativo e la relativa proprietà estesa. |
 | [CreazioneTabelle.sql](DDL/CreazioneTabelle.sql) | Crea tabelle, chiavi primarie, indici, vincoli e proprietà estese. |
-| [CreazioneStoredProcedure.sql](DDL/CreazioneStoredProcedure.sql) | Verifica i prerequisiti per le stored procedure, ancora in fase di sviluppo. |
+| [CreazioneStoredProcedure.sql](DDL/CreazioneStoredProcedure.sql) | Crea o aggiorna la procedura di preparazione e configura il ruolo ETL. |
 | [P0.05-bis.sql](Migrazioni/P0.05-bis.sql) | Aggiunge l'identificativo del tentativo ai database esistenti. |
 
 ## 4. Modello dei dati
@@ -124,10 +124,7 @@ Creare o selezionare il database di destinazione e verificare versione e compati
 | 2 | [CreazioneTabelle.sql](DDL/CreazioneTabelle.sql) | Schema `tari_utenti_sepi` |
 | 3 | [CreazioneStoredProcedure.sql](DDL/CreazioneStoredProcedure.sql) | Tabelle `UTENTI` e `UTENTI_AGGIORNAMENTI` |
 
-Eseguire gli script singolarmente e verificare l'esito di ciascuno prima di passare al successivo. Gli script sono destinati alla prima installazione. Per aggiornare strutture esistenti utilizzare script di migrazione dedicati.
-
-> [!WARNING]
-> Il terzo script stampa un messaggio di successo dopo la verifica delle dipendenze, ma al momento non crea alcuna stored procedure.
+Eseguire gli script singolarmente e verificare ciascun esito. I primi due sono riservati alle nuove installazioni. Il terzo è ripetibile e serve anche per gli aggiornamenti a P0.06.
 
 ### 7.3 Impostazioni di sessione
 
@@ -151,6 +148,9 @@ L'atomicità riguarda il singolo script. Se la creazione delle tabelle fallisce,
 | `51000` | Requisiti di sistema o dipendenze applicative non soddisfatti. |
 | `51001` | Colonna `id_esecuzione` incompatibile con P0.05-bis. |
 | `51002` | Presenza di oggetti rilevati dai controlli di prima installazione. |
+| `51003` | Transazione di caricamento mancante o non confermabile. |
+| `51004` | Blocco esclusivo della transazione mancante. |
+| `51005` | Nome del ruolo di esecuzione già assegnato a un altro tipo di principal. |
 
 Gli errori nativi di SQL Server mantengono il proprio codice identificativo.
 
@@ -170,6 +170,34 @@ WHERE object_id = OBJECT_ID(N'tari_utenti_sepi.UTENTI_AGGIORNAMENTI')
 ```
 
 L'ETL verifica la colonna prima di cancellare lo snapshot e non esegue DDL. È possibile tornare al binario precedente mantenendo la colonna facoltativa. Rimuoverla farebbe perdere gli identificativi già raccolti.
+
+### 7.7 Privilegi di esecuzione (P0.06)
+
+A ETL fermo, il DBA esegue [CreazioneStoredProcedure.sql](DDL/CreazioneStoredProcedure.sql) nel database applicativo e assegna al ruolo `etl_tari_caricamento` un utente dedicato già associato al login Windows o SQL. Lo script crea il ruolo se manca, aggiorna la procedura e concede i seguenti permessi.
+
+| Oggetto | Permessi del ruolo |
+|---|---|
+| `tari_utenti_sepi.UTENTI` | `SELECT`, `INSERT` |
+| `tari_utenti_sepi.UTENTI_AGGIORNAMENTI` | `SELECT`, `INSERT` |
+| `tari_utenti_sepi.PreparaCaricamento` | `EXECUTE` |
+
+Esempio per un utente di database esistente, da sostituire con quello dell'installazione.
+
+```sql
+ALTER ROLE etl_tari_caricamento ADD MEMBER [utente_etl];
+```
+
+Controllare anche permessi diretti, gruppi Windows e appartenenze ad altri ruoli. Lo script non revoca privilegi già assegnati. Usare un'identità priva di ruoli amministrativi, di `db_ddladmin`, dei ruoli generali di lettura e scrittura e di permessi diretti di cancellazione o modifica dello schema. Con la stessa identità dell'ETL verificare i permessi effettivi.
+
+```sql
+SELECT * FROM sys.fn_my_permissions(N'tari_utenti_sepi.UTENTI', N'OBJECT');
+SELECT * FROM sys.fn_my_permissions(N'tari_utenti_sepi.UTENTI_AGGIORNAMENTI', N'OBJECT');
+SELECT * FROM sys.fn_my_permissions(N'tari_utenti_sepi.PreparaCaricamento', N'OBJECT');
+```
+
+La procedura a testo fisso, senza parametri, esegue `DELETE` con blocco della tabella e `DBCC CHECKIDENT` nel contesto del proprietario. Richiede una transazione attiva e il blocco esclusivo di P0.05. La transazione resta sotto il controllo dell'ETL. La copia massiva verifica i vincoli ed esegue gli eventuali trigger di inserimento.
+
+Il ruolo autorizza la sostituzione integrale dello snapshot. Il blocco coordina le esecuzioni e non impedisce a un titolare del ruolo di avviare una sostituzione. Riservare questo ruolo al servizio ETL e la modifica della procedura e dei trigger al DBA. L'eseguibile P0.06 richiede anche il nuovo [formato dell'INI](../README.md#121-credenziali-e-cifratura-sql-server-p006).
 
 ## 8. Verifica dell'installazione
 
