@@ -424,3 +424,8 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+# Configurazioni operative, segreti DPAPI e dati SEPi
+*.[iI][nN][iI]
+*.[dD][pP][aA][pP][iI]
+*.[cC][sS][vV]

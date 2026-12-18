@@ -40,16 +40,7 @@ namespace ETL.TariUtentiSepi.Classi
 
         private string RileggePubblicazione(Guid esecuzione, int attese)
         {
-            // Evita la sessione originale, eventuali transazioni ambientali e i retry del provider.
-            SqlConnectionStringBuilder opzioni = new(_database.Configurazione.StringaConnessioneDatabase)
-            {
-                Pooling = false,
-                Enlist = false,
-                ConnectRetryCount = 0,
-                ConnectTimeout = 5
-            };
-            using SqlConnection connessione = new(opzioni.ConnectionString);
-            connessione.Open();
+            using SqlConnection connessione = _database.Configurazione.Accesso.ApreConnessione(timeout: 5);
             using SqlTransaction verifica = connessione.BeginTransaction(IsolationLevel.Serializable);
             AcquisisceBlocco(verifica);
 

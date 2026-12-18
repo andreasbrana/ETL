@@ -94,8 +94,7 @@ separatore_terminale_csv=false
 server=esempio.invalid
 nome=prova
 schema=prova
-utente=prova
-password={Riservato}");
+autenticazione=windows");
             }
 
             public void CreaLotti()

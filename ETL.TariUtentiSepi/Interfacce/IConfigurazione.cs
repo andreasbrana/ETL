@@ -64,9 +64,9 @@ namespace ETL.TariUtentiSepi.Classi
         string SchemaTari { get; }
 
         /// <summary>
-        /// Stringa di connessione completa.
+        /// Accesso a SQL Server senza credenziali in chiaro nella stringa di connessione.
         /// </summary>
-        string StringaConnessioneDatabase { get; }
+        AccessoDatabase Accesso { get; }
 
         /// <summary>
         /// Legge il file di configurazione.
