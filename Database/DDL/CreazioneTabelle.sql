@@ -152,6 +152,9 @@ BEGIN TRY
       -- Timestamp ad alta precisione (100ns) dell'esecuzione, valorizzato automaticamente con l'ora di sistema corrente
       data_ora datetime2(7) CONSTRAINT df_UTENTI_AGGIORNAMENTI_data_ora DEFAULT SYSDATETIME() NOT NULL,
 
+      -- Identifica il singolo tentativo di pubblicazione anche se manca la risposta al COMMIT.
+      id_esecuzione uniqueidentifier NULL,
+
       -- Chiave primaria clusterizzata sul codice di aggiornamento
       CONSTRAINT pk_UTENTI_AGGIORNAMENTI PRIMARY KEY CLUSTERED (aggiornamento)
         WITH (
@@ -204,6 +207,8 @@ BEGIN TRY
     EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Codice identificativo univoco del lotto o flusso di aggiornamento ETL (es. formato YYYYMMDD)', @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi', @level1type = N'TABLE', @level1name = N'UTENTI_AGGIORNAMENTI', @level2type = N'COLUMN', @level2name = N'aggiornamento';
     EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Numero totale di record elaborati o caricati nello specifico lotto di aggiornamento', @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi', @level1type = N'TABLE', @level1name = N'UTENTI_AGGIORNAMENTI', @level2type = N'COLUMN', @level2name = N'cardinalita';
     EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Data e ora esatta di esecuzione e registrazione del caricamento ETL', @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi', @level1type = N'TABLE', @level1name = N'UTENTI_AGGIORNAMENTI', @level2type = N'COLUMN', @level2name = N'data_ora';
+
+    EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Identificativo del tentativo di pubblicazione del lotto, assente per lo storico precedente a P0.05-bis', @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi', @level1type = N'TABLE', @level1name = N'UTENTI_AGGIORNAMENTI', @level2type = N'COLUMN', @level2name = N'id_esecuzione';
 
     -- Conferma definitivamente tutte le operazioni DDL eseguite nella transazione
     COMMIT TRANSACTION;

@@ -177,6 +177,10 @@ password={Riservato}");
             const string lettura = registro + " utenze-" + Ultimo + " lettura";
             const string scrittura = lettura + " scrittura rilascio";
 
+            var tentativo = (Lotto: Ultimo, Id: Guid.NewGuid(), Attese: 3);
+            static void Esito(string risultato, string atteso) =>
+                VerificaCondizione(risultato.Contains(atteso), $"esito commit inatteso, atteso {atteso}");
+
             var casi = new (string Nome, Action<Prova> Esegue)[]
             {
                 ("Guida", p => p.Verifica(0, "", "Usa:", "-?", false)),
@@ -264,6 +268,24 @@ password={Riservato}");
                     p.Db.Scrittura = () => Utenze.VerificaRiduzioneCardinalita(80, 100, 10m);
                     p.Verifica(1, scrittura, "riduzione di cardinalità");
                 }),
+                ("Prima acquisizione interrotta con tabelle vuote", p =>
+                    Esito(Utenze.ValutaPubblicazione(tentativo, 0, (null, null), (false, null, null)),
+                        "ripetizione consentita")),
+                ("Storico assente con dati presenti dopo la riconnessione", p =>
+                    Esito(Utenze.ValutaPubblicazione(tentativo, 1, (null, null), (false, null, null)),
+                        "esito incerto")),
+                ("Lotto presente con identificativo nullo", p =>
+                    Esito(Utenze.ValutaPubblicazione(tentativo, 3, (Ultimo, 3), (true, null, 3)),
+                        "esito incerto")),
+                ("Cardinalità nel registro diversa dal tentativo", p =>
+                    Esito(Utenze.ValutaPubblicazione(tentativo, 2, (Ultimo, 2), (true, tentativo.Id, 2)),
+                        "esito incerto")),
+                ("Lotto confermato seguito da uno snapshot più recente", p =>
+                    Esito(Utenze.ValutaPubblicazione(tentativo, 5, ("20261218", 5), (true, tentativo.Id, 3)),
+                        "snapshot già superato, non ripetere")),
+                ("Lotto assente con snapshot più recente", p =>
+                    Esito(Utenze.ValutaPubblicazione(tentativo, 5, ("20261218", 5), (false, null, null)),
+                        "superato da un lotto successivo, non ripetere")),
                 ("Errore di scrittura o commit", p =>
                 {
                     p.CreaLotti();

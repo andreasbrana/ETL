@@ -24,6 +24,7 @@
     <Compile Include="..\..\ETL.TariUtentiSepi\Classi\Configurazione.cs" Link="Sorgenti\Configurazione.cs" />
     <Compile Include="..\..\ETL.TariUtentiSepi\Classi\Eccezioni.cs" Link="Sorgenti\Eccezioni.cs" />
     <Compile Include="..\..\ETL.TariUtentiSepi\Classi\Utenze.cs" Link="Sorgenti\Utenze.cs" />
+    <Compile Include="..\..\ETL.TariUtentiSepi\Classi\Utenze.Commit.cs" Link="Sorgenti\Utenze.Commit.cs" />
     <Compile Include="..\..\ETL.TariUtentiSepi\Interfacce\IConfigurazione.cs" Link="Sorgenti\IConfigurazione.cs" />
     <Compile Include="..\..\ETL.TariUtentiSepi\Interfacce\IDatabase.cs" Link="Sorgenti\IDatabase.cs" />
     <Compile Include="..\..\ETL.TariUtentiSepi\Interfacce\IUtenze.cs" Link="Sorgenti\IUtenze.cs" />

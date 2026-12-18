@@ -19,3 +19,4 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyFileVersion("1.0.0.0")]
 
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("VerificaP004")]
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("VerificaP004Bis")]
