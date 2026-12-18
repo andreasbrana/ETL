@@ -46,7 +46,7 @@ namespace ETL.TariUtentiSepi.Tests
             try
             {
                 db.Esegue($"ALTER DATABASE [{db.Nome}] SET COMPATIBILITY_LEVEL = 160");
-                db.Esegue($"CREATE LOGIN [{db.Utente}] WITH PASSWORD = '{db.Password}'");
+                db.Esegue($"CREATE LOGIN [{db.Utente}] WITH PASSWORD = N'{db.Password}'");
                 try
                 {
                     connessione.ChangeDatabase(db.Nome);
@@ -80,6 +80,8 @@ namespace ETL.TariUtentiSepi.Tests
                         Esegue(batch);
             }
 
+            // La procedura e il ruolo devono essere aggiornabili senza ricreare le tabelle.
+            Esegue(File.ReadAllText(Path.Combine("Database", "DDL", "CreazioneStoredProcedure.sql")));
             Esegue($@"
                 CREATE USER [{Utente}] FOR LOGIN [{Utente}];
                 ALTER ROLE etl_tari_caricamento ADD MEMBER [{Utente}];");

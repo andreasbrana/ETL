@@ -48,7 +48,7 @@ namespace ETL.TariUtentiSepi.Tests
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(proveCommit: true));
                 }
 
-                Console.WriteLine($"P0.04-bis, P0.05 e P0.05-bis - {_superati} prove superate.");
+                Console.WriteLine($"Integrazione ETL e sicurezza - {_superati} prove superate.");
                 return 0;
             }
             catch (Exception errore)
@@ -110,6 +110,7 @@ file_password=test.dpapi");
                 }
 
                 Carica("Prima acquisizione", "20261201", "A", 4, 1);
+                VerificaP006();
                 Carica("Sostituzione alla soglia del 25%", "20261202", "B", 3, 2);
 
                 // Anche un file diverso con la stessa data deve essere ignorato.
@@ -253,11 +254,11 @@ file_password=test.dpapi");
         private void Superato(string caso, params int[] codici)
         {
             _superati++;
-            string codice = string.Join(", ", codici);
-            Console.WriteLine($"[PASS] {_argomenti} - {caso} - exit {codice}");
+            string esito = codici.Length == 0 ? "verifica SQL" : "exit " + string.Join(", ", codici);
+            Console.WriteLine($"[PASS] {_argomenti} - {caso} - {esito}");
             string riepilogo = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
             if (!string.IsNullOrEmpty(riepilogo))
-                File.AppendAllText(riepilogo, $"- ✅ {caso} (`{_argomenti}`, exit `{codice}`)\n");
+                File.AppendAllText(riepilogo, $"- ✅ {caso} (`{_argomenti}`, {esito})\n");
         }
     }
 }

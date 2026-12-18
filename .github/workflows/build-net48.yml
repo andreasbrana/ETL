@@ -42,6 +42,10 @@ jobs:
         shell: pwsh
         run: "& './Tests/P0.03/bin/Release/VerificaP003.exe'"
 
+      - name: Verifica protezione DPAPI per il profilo Windows
+        shell: pwsh
+        run: ./Tests/P0.04-bis/VerificaProtezione.ps1
+
       - name: Preparazione artefatti di compilazione
         shell: pwsh
         run: |
@@ -56,6 +60,7 @@ jobs:
             Where-Object { $_.Extension -in '.dll', '.pdb' } |
             Copy-Item -Destination $artifactDir -ErrorAction Stop
 
+          Copy-Item -LiteralPath 'Strumenti/Proteggi-PasswordSql.ps1' -Destination $artifactDir -ErrorAction Stop
           Copy-Item -LiteralPath 'LICENSE' -Destination $artifactDir -ErrorAction Stop
           Set-Content -LiteralPath (Join-Path $artifactDir 'SOURCE.txt') -Value "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/commit/$env:GITHUB_SHA" -Encoding utf8
 
