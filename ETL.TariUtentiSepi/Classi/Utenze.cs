@@ -25,11 +25,12 @@ namespace ETL.TariUtentiSepi.Classi
         // Aggiornamento da elaborare
         private readonly string _aggiornamento;
 
-        // Cardinalità dell'aggiornamento 
-        private int _cardinalita;
-
         // Database dell'applicazione
         private readonly IDatabase _database;
+
+        private string SchemaSql => "[" + _database.Configurazione.SchemaTari.Replace("]", "]]") + "]";
+        private string TabellaUtenti => SchemaSql + ".[UTENTI]";
+        private string Registro => SchemaSql + ".[UTENTI_AGGIORNAMENTI]";
 
         // Mappa tra nome colonna CSV e nome colonna database.
         private Dictionary<string, (string NomeSql, int LunghezzaMassima)> _mappaColonne;
@@ -79,7 +80,7 @@ namespace ETL.TariUtentiSepi.Classi
             try
             {
                 // Assegna il comando SQL per cancellare i dati esistenti nella tabella UTENTI del database.
-                string sql = $"DELETE FROM [{_database.Configurazione.SchemaTari}].[UTENTI]";
+                string sql = $"DELETE FROM {TabellaUtenti} WITH (TABLOCKX)";
 
                 // Definisce il comando SQL.
                 using (SqlCommand comando = new SqlCommand(sql, _database.Connessione, _transazione))
@@ -92,7 +93,7 @@ namespace ETL.TariUtentiSepi.Classi
                 }
 
                 // Assegna il comando SQL per resettare l'identità della tabella UTENTI del database.
-                sql = $"DBCC CHECKIDENT ('[{_database.Configurazione.SchemaTari}].[UTENTI]', RESEED, 0)";
+                sql = $"DBCC CHECKIDENT (N'{TabellaUtenti.Replace("'", "''")}', RESEED, 0)";
 
                 // Definisce il comando SQL.
                 using (SqlCommand comando = new SqlCommand(sql, _database.Connessione, _transazione))
@@ -190,103 +191,65 @@ namespace ETL.TariUtentiSepi.Classi
         /// </summary>
         private void InserisceDati()
         {
-            // Tenta di inserire i dati utilizzando la copia massiva.
             try
             {
-                // La copia massiva non può essere trattata come riuscita in assenza di dati validati.
-                VerificaDatiValidati();
+                using SqlBulkCopy copia = new(_database.Connessione, SqlBulkCopyOptions.KeepNulls, _transazione);
+                copia.DestinationTableName = TabellaUtenti;
+                // Tutti i batch partecipano alla stessa transazione esterna.
+                copia.BatchSize = 10000;
+                copia.BulkCopyTimeout = 0;
+                foreach (var colonna in _mappaColonne)
+                    copia.ColumnMappings.Add(colonna.Key, colonna.Value.NomeSql);
 
-                // Nome della tabella di destinazione nel database
-                string destinationTable = $"[{_database.Configurazione.SchemaTari}].[UTENTI]";
-
-                // Configura i parametri per la copia massiva
-                // int notifyAfter = 10000; // Notifica ogni 10000 righe
-                int batchSize = 10000;    // Dimensione del batch per la copia
-
-                long rowsCopied = 0;
-
-                using (SqlBulkCopy bulkCopy = new SqlBulkCopy(
-                    _database.Connessione,
-                    SqlBulkCopyOptions.KeepNulls,
-                    _transazione))
-                {
-                    bulkCopy.DestinationTableName = destinationTable;
-
-                    /*
-                    // Logging avanzamento
-                    bulkCopy.NotifyAfter = notifyAfter;
-                    bulkCopy.SqlRowsCopied += (s, e) =>
-                    {
-                        rowsCopied = e.RowsCopied;
-                        Console.WriteLine($"...copiate {e.RowsCopied} righe su {_tabellaDati.Rows.Count}");
-                    };
-                    */
-
-                    // Mapping: colonne del DataTable (nomi CSV) -> colonne del DB
-                    foreach (var kvp in _mappaColonne)
-                        bulkCopy.ColumnMappings.Add(kvp.Key, kvp.Value.NomeSql);
-
-                    // Opzioni per ottimizzare le prestazioni
-                    bulkCopy.BatchSize = batchSize;     // Commit interno per batch
-                    bulkCopy.BulkCopyTimeout = 0;       // 0 = nessun timeout
-
-                    // Esegue la copia massiva
-                    bulkCopy.WriteToServer(_tabellaDati);
-                }
-
-                // Dopo WriteToServer, rowsCopied contiene solo le righe dei batch completi
-                // che hanno triggerato l'evento. Dobbiamo ottenere il totale reale.
-
-                // Soluzione 1: Usare il conteggio effettivo della tabella dati
-                rowsCopied = _tabellaDati.Rows.Count;
-
-                // Soluzione 2: Oppure, se vuoi mantenere il conteggio progressivo,
-                // puoi usare questa logica:
-                // rowsCopied = Math.Max(rowsCopied, _tabellaDati.Rows.Count);
-
-                // Salva il numero di righe copiate per l'inserimento nella tabella di controllo
-                _cardinalita = (int)rowsCopied;
-
-                //Console.WriteLine($"Inserimento completato. Totale righe copiate: {_cardinalita}");
+                copia.WriteToServer(_tabellaDati);
             }
-            // Gestisce le eccezioni.
             catch (Exception causa)
             {
-                // Rilancia l'eccezione per la gestione a livelli superiori.
                 throw new ErroreProcedura("inserimento dati fallito", causa);
             }
         }
         #endregion
 
-        #region InserisceDatiAggiornamento
-        /// <summary>
-        /// Inserisce i dati di aggiornamento nella tabella di controllo degli aggiornamenti, per tenere traccia dell'aggiornamento elaborato e della cardinalità dei dati importati.
-        /// </summary>
-        private void InserisceDatiAggiornamento()
+        #region Riconciliazione
+        private int VerificaRigheCaricate()
         {
-            // Tenta di inserire i dati di aggiornamento nella tabella di controllo.
+            using SqlCommand comando = new($"SELECT COUNT_BIG(*) FROM {TabellaUtenti}",
+                _database.Connessione, _transazione);
+            long presenti = (long)comando.ExecuteScalar();
+            int attese = _tabellaDati.Rows.Count;
+            if (presenti != attese)
+                throw new ErroreProcedura(
+                    $"riconciliazione UTENTI fallita per il lotto {_aggiornamento}, attese={attese}, presenti={presenti}");
+
+            return (int)presenti;
+        }
+
+        private void InserisceDatiAggiornamento(int cardinalita)
+        {
             try
             {
-                // Assegna il comando SQL per inserire i dati di aggiornamento nella tabella di controllo.
-                string sql = $"INSERT INTO [{_database.Configurazione.SchemaTari}].[UTENTI_AGGIORNAMENTI] (aggiornamento, cardinalita) VALUES (@aggiornamento, @cardinalita);";
-
-                // Definisce il comando SQL.
-                using (SqlCommand comando = new SqlCommand(sql, _database.Connessione, _transazione))
-                {
-                    // Aggiunge i parametri
-                    comando.Parameters.Add("@aggiornamento", SqlDbType.Char, 8).Value = _aggiornamento;
-                    comando.Parameters.Add("@cardinalita", SqlDbType.Int).Value = _cardinalita;
-
-                    // Esegue il comando SQL.
-                    comando.ExecuteNonQuery();
-                }
+                string sql = $"INSERT INTO {Registro} (aggiornamento, cardinalita) VALUES (@aggiornamento, @cardinalita)";
+                using SqlCommand comando = new(sql, _database.Connessione, _transazione);
+                comando.Parameters.Add("@aggiornamento", SqlDbType.Char, 8).Value = _aggiornamento;
+                comando.Parameters.Add("@cardinalita", SqlDbType.Int).Value = cardinalita;
+                comando.ExecuteNonQuery();
             }
-            // Gestisce le eccezioni.
             catch (Exception causa)
             {
-                // Rilancia l'eccezione per la gestione a livelli superiori.
                 throw new ErroreProcedura("aggiornamento registro fallito", causa);
             }
+        }
+
+        private void VerificaRegistrazione(int cardinalita)
+        {
+            // Una SELECT separata osserva anche gli effetti di eventuali trigger.
+            string sql = $"SELECT cardinalita FROM {Registro} WHERE aggiornamento = @aggiornamento";
+            using SqlCommand comando = new(sql, _database.Connessione, _transazione);
+            comando.Parameters.Add("@aggiornamento", SqlDbType.Char, 8).Value = _aggiornamento;
+            using SqlDataReader lettore = comando.ExecuteReader();
+            if (!lettore.Read() || lettore.IsDBNull(0) || lettore.GetInt32(0) != cardinalita || lettore.Read())
+                throw new ErroreProcedura(
+                    $"riconciliazione registro fallita per il lotto {_aggiornamento}, attesa una registrazione con cardinalità {cardinalita}");
         }
         #endregion
 
@@ -542,7 +505,6 @@ namespace ETL.TariUtentiSepi.Classi
         private void AzzeraAcquisizione()
         {
             _datiValidati = false;
-            _cardinalita = 0;
             _tabellaDati.Clear();
         }
 
@@ -561,6 +523,46 @@ namespace ETL.TariUtentiSepi.Classi
         }
         #endregion
 
+        #region Concorrenza
+        private void AcquisisceBlocco()
+        {
+            // Il nome del lock è binario. L'ID SQL identifica la stessa tabella anche
+            // con grafie diverse dello schema e per lotti di date diverse.
+            const string sql = @"
+                DECLARE @id int = OBJECT_ID(@tabella, N'U');
+                IF @id IS NULL THROW 51000, 'UTENTI non disponibile.', 1;
+                DECLARE @risorsa nvarchar(255) = CONCAT(N'ETL.TariUtentiSepi:UTENTI:', @id);
+                DECLARE @esito int;
+                EXEC @esito = sys.sp_getapplock @Resource = @risorsa, @DbPrincipal = 'public',
+                    @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;
+                SELECT @esito;";
+            using SqlCommand comando = new(sql, _database.Connessione, _transazione);
+            comando.Parameters.Add("@tabella", SqlDbType.NVarChar, 300).Value = TabellaUtenti;
+            object esito = comando.ExecuteScalar();
+            if (esito is -1)
+                throw new ErroreProcedura($"timeout del blocco di caricamento per il lotto {_aggiornamento}");
+            if (esito is not (0 or 1))
+                throw new ErroreProcedura($"blocco di caricamento non acquisito per il lotto {_aggiornamento}");
+        }
+
+        private bool LottoGiaPubblicato()
+        {
+            // Le date yyyyMMdd si ordinano cronologicamente. La ricerca parte dal
+            // lotto corrente per riconoscere prima un duplicato, anche storico.
+            string sql = $@"SELECT TOP (1) aggiornamento FROM {Registro} WITH (UPDLOCK, HOLDLOCK)
+                            WHERE aggiornamento >= @lotto ORDER BY aggiornamento";
+            using SqlCommand comando = new(sql, _database.Connessione, _transazione);
+            comando.Parameters.Add("@lotto", SqlDbType.Char, 8).Value = _aggiornamento;
+            object lotto = comando.ExecuteScalar();
+            if (lotto == null)
+                return false;
+            if (_aggiornamento.Equals(lotto))
+                return true;
+
+            throw new ErroreProcedura($"lotto {_aggiornamento} superato da un aggiornamento più recente");
+        }
+        #endregion
+
         #region VerificaCardinalita
         /// <summary>
         /// Quando configurato, confronta lo snapshot con la cardinalità dell'ultimo
@@ -572,10 +574,8 @@ namespace ETL.TariUtentiSepi.Classi
             if (!soglia.HasValue)
                 return;
 
-            // Delimita lo schema configurato anche se contiene parentesi quadre.
-            string schema = "[" + _database.Configurazione.SchemaTari.Replace("]", "]]") + "]";
             string sql = $@"SELECT TOP (1) cardinalita
-                            FROM {schema}.[UTENTI_AGGIORNAMENTI]
+                            FROM {Registro}
                             ORDER BY data_ora DESC, aggiornamento DESC;";
 
             object precedente;
@@ -586,7 +586,7 @@ namespace ETL.TariUtentiSepi.Classi
             {
                 // Un primo caricamento è ammesso solo in assenza di dati già pubblicati.
                 string sqlPrimaAcquisizione = $@"SELECT CASE WHEN EXISTS
-                    (SELECT 1 FROM {schema}.[UTENTI]) THEN 1 ELSE 0 END;";
+                    (SELECT 1 FROM {TabellaUtenti}) THEN 1 ELSE 0 END;";
                 using (SqlCommand comando = new SqlCommand(sqlPrimaAcquisizione, _database.Connessione, _transazione))
                 {
                     if (Convert.ToInt32(comando.ExecuteScalar()) != 0)
@@ -621,34 +621,33 @@ namespace ETL.TariUtentiSepi.Classi
         /// <summary>
         /// Sovrascrive i dati nel database.
         /// </summary>
-        public void SovrascriveDati()
+        public (EsitoImportazione Esito, int Cardinalita) SovrascriveDati()
         {
-            // Nessuna transazione SQL può iniziare senza un CSV integralmente validato.
             VerificaDatiValidati();
 
-            // Definisce una transazione SQL per garantire che tutte le operazioni di sovrascrittura dei dati vengano eseguite in modo atomico.
             using (SqlTransaction transazione = _database.Connessione.BeginTransaction())
             {
-                // Assegna la transazione al campo della classe
                 _transazione = transazione;
-
-                // Tenta di sovrascrivere i dati nel database.
                 try
                 {
-                    // Verifica lo snapshot rispetto all'ultimo lotto prima delle operazioni distruttive.
+                    AcquisisceBlocco();
+                    if (LottoGiaPubblicato())
+                    {
+                        _transazione.Commit();
+                        return (EsitoImportazione.GiaAcquisito, 0);
+                    }
+
                     VerificaCardinalita();
-
-                    // Cancella i dati esistenti.
                     CancellaDati();
-
-                    // Inserisce i nuovi dati.
                     InserisceDati();
+                    int cardinalita = VerificaRigheCaricate();
+                    InserisceDatiAggiornamento(cardinalita);
+                    VerificaRegistrazione(cardinalita);
+                    // Anche la scrittura del registro può attivare un trigger su UTENTI.
+                    VerificaRigheCaricate();
 
-                    // Inserisce i dati di aggiornamento.
-                    InserisceDatiAggiornamento();
-
-                    // Se tutte le operazioni di sovrascrittura dei dati sono state eseguite con successo, esegue il commit della transazione per rendere permanenti le modifiche al database.
                     _transazione.Commit();
+                    return (EsitoImportazione.Importato, cardinalita);
                 }
                 catch (Exception erroreCaricamento)
                 {

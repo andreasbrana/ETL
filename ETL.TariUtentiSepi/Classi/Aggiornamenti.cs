@@ -4,12 +4,6 @@ using System.IO;
 
 namespace ETL.TariUtentiSepi.Classi
 {
-    internal enum EsitoImportazione
-    {
-        Importato,
-        GiaAcquisito
-    }
-
     /// <summary>Importa solo lo snapshot SEPi più recente.</summary>
     internal class Aggiornamenti
     {
@@ -24,7 +18,7 @@ namespace ETL.TariUtentiSepi.Classi
             _creaUtenze = creaUtenze;
         }
 
-        public (EsitoImportazione Esito, string Lotto) Importa()
+        public (EsitoImportazione Esito, string Lotto, int Cardinalita) Importa()
         {
             _log.Registra("ricerca aggiornamento");
             string lotto = OttieneUltimoAggiornamentoDisponibile();
@@ -33,7 +27,7 @@ namespace ETL.TariUtentiSepi.Classi
 
             _log.Registra($"verifica registro aggiornamenti - {lotto}");
             if (_database.LottoGiaAcquisito(lotto))
-                return (EsitoImportazione.GiaAcquisito, lotto);
+                return (EsitoImportazione.GiaAcquisito, lotto, 0);
 
             _log.Registra($"INIZIO AGGIORNAMENTO - {lotto}");
             IUtenze utenze = _creaUtenze(_database, lotto);
@@ -42,8 +36,8 @@ namespace ETL.TariUtentiSepi.Classi
             _log.Registra("fine lettura utenze");
 
             _log.Registra("inizio scrittura utenze");
-            utenze.SovrascriveDati();
-            return (EsitoImportazione.Importato, lotto);
+            var risultato = utenze.SovrascriveDati();
+            return (risultato.Esito, lotto, risultato.Cardinalita);
         }
 
         private string OttieneUltimoAggiornamentoDisponibile()

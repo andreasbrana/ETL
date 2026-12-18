@@ -45,6 +45,7 @@ namespace it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari
                     throw new ErroreProcedura(errore ?? "Configurazione non valida.");
 
                 log.Avvia(configurazione.NomeFileLog);
+                int cardinalita;
                 using (IDatabase database = creaDatabase())
                 {
                     database.Configurazione = configurazione;
@@ -54,12 +55,12 @@ namespace it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari
 
                     log.Registra("database disponibile");
                     Aggiornamenti aggiornamenti = new(database, log, creaUtenze);
-                    (esito, lotto) = aggiornamenti.Importa();
+                    (esito, lotto, cardinalita) = aggiornamenti.Importa();
                 }
 
                 // Segnalare il completamento solo dopo il rilascio del database.
                 if (esito == EsitoImportazione.Importato)
-                    log.Registra($"FINE AGGIORNAMENTO - {lotto}");
+                    log.Registra($"FINE AGGIORNAMENTO - {lotto} - righe riconciliate={cardinalita}");
 
                 string messaggio = esito switch
                 {

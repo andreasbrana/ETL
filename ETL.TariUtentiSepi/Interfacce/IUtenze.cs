@@ -1,5 +1,11 @@
 ﻿namespace ETL.TariUtentiSepi.Classi
 {
+    internal enum EsitoImportazione
+    {
+        Importato,
+        GiaAcquisito
+    }
+
     /// <summary>
     /// Definisce il contratto per la gestione
     /// dell'importazione delle utenze TARI.
@@ -12,9 +18,9 @@
         void OttieneDati();
 
         /// <summary>
-        /// Sovrascrive i dati presenti nel database
-        /// con quelli caricati nella tabella dati.
+        /// Restituisce la cardinalità riconciliata dopo il commit, oppure
+        /// GiaAcquisito e zero righe scritte se un altro processo ha già pubblicato il lotto.
         /// </summary>
-        void SovrascriveDati();
+        (EsitoImportazione Esito, int Cardinalita) SovrascriveDati();
     }
 }
