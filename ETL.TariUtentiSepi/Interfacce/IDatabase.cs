@@ -20,12 +20,6 @@ namespace ETL.TariUtentiSepi.Classi
         SqlConnection Connessione { get; }
 
         /// <summary>
-        /// Indica se devono essere verificate e utilizzate anche le tabelle
-        /// relative alla raccolta domiciliare PAP.
-        /// </summary>
-        bool Pap { get; set; }
-
-        /// <summary>
         /// Connette al database.
         /// </summary>
         /// <param name="errore">Messaggio di errore in caso di connessione non riuscita.</param>

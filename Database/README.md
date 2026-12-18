@@ -55,11 +55,11 @@ Le informazioni comprendono:
 - Date di inizio e fine occupazione.
 - Identificativi delle tessere per il conferimento dei rifiuti.
 - Numero dei componenti familiari (NCF) e fonte dell'aggiornamento.
-- Superficie imponibile e indicazione del servizio di raccolta Porta a Porta (PaP).
+- Superficie imponibile.
 
 | Proprietà | Valore |
 |---|---|
-| Numero di colonne | 32 |
+| Numero di colonne | 31 |
 | Chiave primaria clustered | `pk_UTENTI` su `id` |
 | Generazione identificativo | `int IDENTITY(1,1)` |
 | Indice secondario | `ix_UTENTI_Codice_Fiscale` su `codice_fiscale` |
@@ -102,7 +102,7 @@ Tutte le colonne testuali dello schema `tari_utenti_sepi` usano `Latin1_General_
 - `AS` distingue le lettere accentate da quelle senza accento.
 - `SC` supporta i caratteri Unicode supplementari nelle colonne `nvarchar`.
 
-La collation è dichiarata esplicitamente nelle definizioni delle colonne, indipendentemente da quella predefinita del database. Nei confronti SQL tra dati testuali applicativi e tabelle di riferimento con collation potenzialmente diversa, specificare la collation di progetto con `COLLATE`. Non è prevista alcuna modifica della collation predefinita del database o dell'istanza.
+La collation è dichiarata esplicitamente nelle definizioni delle colonne, indipendentemente da quella predefinita del database. Non è prevista alcuna modifica della collation predefinita del database o dell'istanza.
 
 Lo script di creazione applica la collation alle nuove tabelle. Per le installazioni esistenti serve una migrazione dedicata, previa verifica delle dipendenze (in particolare la chiave primaria di `UTENTI_AGGIORNAMENTI` e l'indice sul codice fiscale). Prima di ricreare la chiave primaria, verificare che i codici di aggiornamento restino univoci secondo le nuove regole di confronto: valori distinti solo per maiuscole e minuscole non sono più distinti dalla chiave.
 

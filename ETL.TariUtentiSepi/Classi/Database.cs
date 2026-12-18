@@ -33,18 +33,6 @@ namespace ETL.TariUtentiSepi.Classi
         }
 
         /// <summary>
-        /// Modalità raccolta rifiuti domiciliare (PAP)
-        /// </summary>>
-        public bool Pap
-        {
-            // Restituisce la modalità PAP
-            get;
-
-            // Imposta la modalità PAP
-            set;
-        }
-
-        /// <summary>
         /// Costruttore della classe Database.
         /// </summary>
         public Database()
@@ -215,58 +203,19 @@ namespace ETL.TariUtentiSepi.Classi
             // Prova a verificare la presenza delle tabelle.
             try
             {
-                // Funzione locale per verificare la presenza di due tabelle nello stesso schema.
-                bool EsistonoDueTabelle(string schema, string tabella1, string tabella2)
+                const string sql = @"
+                    SELECT COUNT(*)
+                    FROM INFORMATION_SCHEMA.TABLES
+                    WHERE TABLE_SCHEMA = @schema
+                    AND TABLE_NAME IN ('UTENTI', 'UTENTI_AGGIORNAMENTI');";
+
+                using (SqlCommand comando = new SqlCommand(sql, _connessione))
                 {
-                    // Query SQL per verificare la presenza di due tabelle nello stesso schema
-                    string sql = @"
-                        SELECT COUNT(*)
-                        FROM INFORMATION_SCHEMA.TABLES
-                        WHERE TABLE_SCHEMA = @schema
-                        AND TABLE_NAME IN (@tabella1, @tabella2);";
-
-                    // Istanzia il comando SQL.
-                    using (SqlCommand commando = new SqlCommand(sql, _connessione))
-                    {
-                        commando.Parameters.AddWithValue("@schema", schema);
-                        commando.Parameters.AddWithValue("@tabella1", tabella1);
-                        commando.Parameters.AddWithValue("@tabella2", tabella2);
-
-                        int contatore = Convert.ToInt32(commando.ExecuteScalar());
-
-                        return contatore == 2;
-                    }
+                    comando.Parameters.AddWithValue("@schema", Configurazione.SchemaTari);
+                    bool presenti = Convert.ToInt32(comando.ExecuteScalar()) == 2;
+                    errore = presenti ? null : "tabelle Tari assenti";
+                    return presenti;
                 }
-
-                // Verifica tabelle TARI.
-                bool risultatoTari = EsistonoDueTabelle(Configurazione.SchemaTari, "UTENTI", "UTENTI_AGGIORNAMENTI");
-
-                // Se PAP non è richiesto, la verifica PAP è considerata soddisfatta.
-                bool risultatoPap = true;
-
-                // Se PAP è richiesto, verifica le tabelle PAP.
-                if (Pap) risultatoPap = EsistonoDueTabelle(Configurazione.SchemaTari, "ODONIMI_PAP", "CIVICI_PAP");
-
-                // Risultato complessivo.
-                bool risultato = risultatoTari && risultatoPap;
-
-                // Se almeno una tabella è assente
-                if (!risultato)
-                {
-                    // Assegna il messaggio di errore specifico in base ai risultati
-                    errore = (!risultatoTari && !risultatoPap) ? "tabelle assenti" :
-                              !risultatoTari ? "tabelle Tari assenti" :
-                              "tabelle Pap assenti";
-                }
-                // Se nessuna tabella è assente
-                else
-                {
-                    // Assegna una stringa nulla al messaggio di errore.
-                    errore = null;
-                }
-
-                // Restituisce il risultato complessivo.
-                return risultato;
             }
             // Se viene sollevata un eccezione
             catch

@@ -107,9 +107,6 @@ BEGIN TRY
       -- Superficie imponibile dell'unità immobiliare espressa in metri quadri (memorizzata come testo dal CSV)
       superficie nvarchar(16) COLLATE Latin1_General_100_CI_AS_SC NULL,
 
-      -- Flag booleano (0/1) che indica se l'utenza è servita dalla raccolta Porta a Porta (PaP)
-      pap bit NULL,
-
       -- Definizione della chiave primaria clusterizzata sulla colonna 'id' (ordina fisicamente i dati su disco)
       CONSTRAINT pk_UTENTI PRIMARY KEY CLUSTERED (id)
         WITH (
@@ -200,7 +197,6 @@ BEGIN TRY
     EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Numero Componenti Familiari (NCF) del nucleo associato all''utenza domestica', @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi', @level1type = N'TABLE', @level1name = N'UTENTI', @level2type = N'COLUMN', @level2name = N'ncf';
     EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Fonte di provenienza dell''ultimo aggiornamento del Numero Componenti Familiari (es. Anagrafe, Dichiarazione)', @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi', @level1type = N'TABLE', @level1name = N'UTENTI', @level2type = N'COLUMN', @level2name = N'fonte_aggiornamento_ncf';
     EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Superficie imponibile TARI dell''unità immobiliare in metri quadri (formato testo dal tracciato CSV)', @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi', @level1type = N'TABLE', @level1name = N'UTENTI', @level2type = N'COLUMN', @level2name = N'superficie';
-    EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Flag booleano (1 = sì, 0 = no) che indica se l''utenza è servita dalla raccolta domiciliare Porta a Porta (PaP)', @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi', @level1type = N'TABLE', @level1name = N'UTENTI', @level2type = N'COLUMN', @level2name = N'pap';
 
     -- ------------------------------------------------------------------------
     -- Proprietà estese (metadati documentali) per le colonne di UTENTI_AGGIORNAMENTI

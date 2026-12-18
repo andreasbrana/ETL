@@ -10,12 +10,12 @@ namespace ETL.TariUtentiSepi.Classi
     internal class Log 
     {
         // Definisce le costanti
+        public const string USO = "Usa: ETL.TariUtentiSepi.exe -a [-p] | -?";
         private const string HELP =
-$@"Importa i dati delle utenze Tari tramesse da SEPi.
-Usa: ImportazioneUtenzeTari [-a[ -p] [-pap] [-?]
+$@"Importa i dati delle utenze Tari trasmesse da SEPi.
+{USO}
   -a   Aggiorna la base dati
   -p   Indica un aggiornamento pianificato
-  -pap Aggiorna anche il campo della raccolta domiciliare
   -?   Visualizza questa guida";
 
         private const string INTESTAZIONE =

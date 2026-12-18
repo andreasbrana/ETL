@@ -128,7 +128,6 @@ SEPi S.p.A. fornisce i dati delle utenze TARI del Comune di Pisa tramite un flus
 | Identificativi catastali | Foglio, particella e subalterno |
 | Nucleo familiare | Numero dei componenti e fonte di aggiornamento |
 | Superficie | Superficie imponibile ai fini TARI |
-| Modalità di raccolta | Indicazione del servizio Porta a Porta |
 
 ### 5.3 Conservazione dei dati sorgente
 
@@ -259,7 +258,7 @@ Lo schema SQL Server dedicato `tari_utenti_sepi` comprende due tabelle.
 
 | Caratteristica | Valore |
 |---|---|
-| Numero di colonne | 32 |
+| Numero di colonne | 31 |
 | Chiave primaria | `id` |
 | Tipo di chiave | `int IDENTITY(1,1)` |
 | Indice secondario | `ix_UTENTI_Codice_Fiscale` |
@@ -287,7 +286,7 @@ Tutte le 31 colonne testuali utilizzano esplicitamente `Latin1_General_100_CI_AS
 | `AS` | Distingue lettere accentate e non accentate |
 | `SC` | Supporta i caratteri Unicode supplementari nelle colonne `nvarchar` |
 
-I confronti SQL con tabelle di riferimento che possono avere una collation diversa devono utilizzare esplicitamente la collation di progetto. I valori testuali memorizzati mantengono la loro rappresentazione originale. Le installazioni esistenti richiedono una migrazione dedicata e una verifica preventiva dell'univocità della chiave `aggiornamento`.
+I valori testuali memorizzati mantengono la loro rappresentazione originale. Le installazioni esistenti richiedono una migrazione dedicata e una verifica preventiva dell'univocità della chiave `aggiornamento`.
 
 La [documentazione del database](Database/README.md) descrive strutture, indici, vincoli e modalità di installazione.
 

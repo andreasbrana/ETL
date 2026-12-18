@@ -69,71 +69,6 @@ namespace ETL.TariUtentiSepi.Classi
         }
         #endregion
 
-        #region AggiornaPap
-        /// <summary>
-        /// 
-        /// </summary>
-        private void AggiornaPap()
-        {
-            // Tenta di aggiornare il campo PAP.
-            try
-            {
-                // Impone la collation di progetto nei confronti con le tabelle di riferimento PaP.
-                string sql = @$"
-                    UPDATE U
-                    SET pap =
-                        CASE
-                            -- Odonimo NON presente
-                            WHEN NOT EXISTS (
-                                SELECT 1
-                                FROM {_database.Configurazione.SchemaTari}.ODONIMI_PAP O
-                                WHERE O.dug = U.specie COLLATE Latin1_General_100_CI_AS_SC
-                                  AND O.duf = U.denominazione_via COLLATE Latin1_General_100_CI_AS_SC
-                            )
-                            THEN 0
-                            -- Odonimo presente MA esistono civici specifici
-                            WHEN EXISTS (
-                                SELECT 1
-                                FROM {_database.Configurazione.SchemaTari}.CIVICI_PAP C1
-                                WHERE C1.dug = U.specie COLLATE Latin1_General_100_CI_AS_SC
-                                  AND C1.duf = U.denominazione_via COLLATE Latin1_General_100_CI_AS_SC
-                            )
-                            THEN
-                                CASE
-                                    WHEN EXISTS (
-                                        SELECT 1
-                                        FROM {_database.Configurazione.SchemaTari}.CIVICI_PAP C2
-                                        WHERE C2.dug = U.specie COLLATE Latin1_General_100_CI_AS_SC
-                                          AND C2.duf = U.denominazione_via COLLATE Latin1_General_100_CI_AS_SC
-                                          AND C2.civico = U.civico COLLATE Latin1_General_100_CI_AS_SC
-                                    )
-                                    THEN 1
-                                    ELSE 0
-                                END
-                            -- Odonimo presente e NON esistono civici
-                            ELSE 1
-                        END
-                    FROM [{_database.Configurazione.SchemaTari}].[UTENTI] U;";
-
-                // Definisce il comando SQL.
-                using (SqlCommand comando = new SqlCommand(sql, _database.Connessione, _transazione))
-                {
-                    // Imposta un timeout illimitato per l'esecuzione del comando SQL, in quanto potrebbe richiedere molto tempo se la tabella contiene molti dati.
-                    comando.CommandTimeout = 0;
-
-                    // Esegue il comando SQL.
-                    comando.ExecuteNonQuery();
-                }
-            }
-            // Gestisce le eccezioni.
-            catch (Exception)
-            {
-                // Rilancia l'eccezione per la gestione a livelli superiori.
-                throw new InvalidOperationException("aggiornamento PAP fallito"); ;
-            }
-        }
-        #endregion
-
         #region CancellaDati
         /// <summary>
         /// Cancella i dati esistenti nel database prima di inserire quelli nuovi, per garantire che i dati siano sovrascritti correttamente.
@@ -710,9 +645,6 @@ namespace ETL.TariUtentiSepi.Classi
 
                     // Inserisce i dati di aggiornamento.
                     InserisceDatiAggiornamento();
-
-                    // Se PAP è richiesto, aggiorna il campo PAP.
-                    if (_database.Pap) AggiornaPap();
 
                     // Se tutte le operazioni di sovrascrittura dei dati sono state eseguite con successo, esegue il commit della transazione per rendere permanenti le modifiche al database.
                     _transazione.Commit();

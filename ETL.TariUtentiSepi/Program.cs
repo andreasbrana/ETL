@@ -1,7 +1,6 @@
 ﻿using System;                         // Namespace principale
 using System.IO;                      // Namespace per la gestione dei file
 using System.Text;                    // Namespace per la gestione delle stringhe
-using System.Text.RegularExpressions; // Namespace per le espressioni regolari
 using System.Threading;               // Namespace per la gestione dei thread
 using ETL.TariUtentiSepi.Classi; // Namespace delle classi del progetto
 
@@ -18,7 +17,6 @@ namespace it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari
         // Definisce le costanti
         private const int DURATA_SOSPENSIONE = 5000; // durata sospensione in millisecondi
         private const int FALLIMENTO = 1;            // codice uscita processo per fallimento
-        private const int SUCCESSO = 0;              // codice uscita processo per successo
 
         // Dichiara i campi
         private Aggiornamenti _aggiornamenti = new();               // aggiornamenti dell'applicazione
@@ -27,18 +25,12 @@ namespace it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari
         private readonly Log _log = new();                          // log dell'applicazione
         private readonly string _indicatoreLancio;                  // carattere indicatore modo lancio
         // private readonly Odonimi _odonimi;                       // odonimi dell'applicazione
-        private readonly Operazione _operazione;                    // operazione richiesta
-
-        // Dichiara le proprietà
 
         // Enumerazione delle operazioni possibili
         private enum Operazione
         {
             aggiornamento = 0,
-            aggiornamento_pianificato = 1,
-            aggiornamento_con_pap = 2,
-            aggiornamento_pianificato_con_pap = 3,
-            help = 4
+            aggiornamento_pianificato = 1
         }
         #endregion
 
@@ -142,74 +134,33 @@ namespace it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari
         /// <param name="args">Argomenti passati alla procedura.</param>
         static void Main(string[] args)
         {
-            // Dichiara la variabile locale per operazione richiesta
-            Operazione operazione;
-
             // Imposta l'output della console su UTF-8
             Console.OutputEncoding = Encoding.UTF8;
 
             // Combina gli argomenti in un'unica stringa
             string argomenti = string.Join(" ", args);
 
-            // Assegna il pattern per validare la sequenza di argomenti
-            string pattern = @"^\s*((-a)|(-a -p)|(-a -pap)|(-a -p -pap)|(-\?))\s*$";
-
-            // Verifica la corrispondenza
-            Match corrispondenza = Regex.Match(argomenti, pattern);
-
-            // Nel caso che la corrispondenza degli argomenti non sia verificata
-            if (!corrispondenza.Success)
+            switch (argomenti.Trim())
             {
-                // Visualizza l'intestazione sulla console
-                Log.VisualizzaIntestazione();
-
-                // Se gli argomenti sono nulli o vuoti
-                if (String.IsNullOrEmpty(argomenti))
-                {
-                    // Visualizza un messaggio di errore per argomenti non inseriti
-                    Log.VisualizzaAvviso($"Parametri non inseriti.\nUsa: ImportazioneUtenzeTari [-a[ -p][ -pap]] [-?]");
-                }
-                // Se gli argomenti non sono corretti
-                else
-                {
-                    // Visualizza un messaggio di errore per argomenti non corretti
-                    Log.VisualizzaAvviso($"Parametri \"{argomenti}\" non corretti.\nUsa: ImportazioneUtenzeTari [-a[ -p][ -pap]] [-?]");
-
-                }
-
-                // Esce dal programma
-                Environment.Exit(FALLIMENTO);
+                case "-a":
+                    new Program(Operazione.aggiornamento);
+                    break;
+                case "-a -p":
+                    new Program(Operazione.aggiornamento_pianificato);
+                    break;
+                case "-?":
+                    Log.VisualizzaIntestazione();
+                    Log.VisualizzaHelp();
+                    break;
+                default:
+                    Log.VisualizzaIntestazione();
+                    string errore = string.IsNullOrEmpty(argomenti)
+                        ? "Parametri non inseriti."
+                        : $"Parametri \"{argomenti}\" non corretti.";
+                    Log.VisualizzaAvviso($"{errore}\n{Log.USO}");
+                    Environment.Exit(FALLIMENTO);
+                    break;
             }
-
-            // Verifica l'operazione richiesta
-            if (corrispondenza.Groups[2].Success)          // -a
-                operazione = Operazione.aggiornamento;
-            else if (corrispondenza.Groups[3].Success)     // -a -p
-                operazione = Operazione.aggiornamento_pianificato;
-            else if (corrispondenza.Groups[4].Success)     // -a -pap
-                operazione = Operazione.aggiornamento_con_pap;
-            else if (corrispondenza.Groups[5].Success)     // -a -p -pap
-                operazione = Operazione.aggiornamento_pianificato_con_pap;
-            else if (corrispondenza.Groups[6].Success)     // -?
-                operazione = Operazione.help;
-            else
-                throw new ArgumentNullException("Nessuna operazione valida selezionata.");
-
-            // Nel caso che sia richiesto l'help
-            if (operazione == Operazione.help)
-            {
-                // Visualizza l'intestazione sulla console 
-                Log.VisualizzaIntestazione();
-
-                // Visualizza l'help
-                Log.VisualizzaHelp();
-
-                // Esce dal programma
-                Environment.Exit(SUCCESSO);
-            }
-
-            // Richiama il costruttore della classe
-            new Program(operazione);
         }
         #endregion
 
@@ -223,14 +174,10 @@ namespace it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari
             // Visualizza l'intestazione sulla console.
             Log.VisualizzaIntestazione();
 
-            // Assegna l'operazione richiesta.
-            _operazione = operazione;
-
             // Assegna il carattere indicatore del modo di lancio.
-            _indicatoreLancio = (operazione == Operazione.aggiornamento_pianificato ||
-                                 operazione == Operazione.aggiornamento_pianificato_con_pap)
-                                ? Log.OPERAZIONE_PIANIFICATA
-                                : Log.OPERAZIONE_NON_PIANIFICATA;
+            _indicatoreLancio = operazione == Operazione.aggiornamento_pianificato
+                ? Log.OPERAZIONE_PIANIFICATA
+                : Log.OPERAZIONE_NON_PIANIFICATA;
 
             // Assegna l'indicatore di lancio all'oggetto log
             _log.IndicatoreLancio = _indicatoreLancio;
@@ -351,9 +298,6 @@ namespace it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari
 
             // Assegna la configurazione all'oggetto database
             _database.Configurazione = _configurazione;
-
-            // Assegna la proprietà Pap all'oggetto database in base all'operazione richiesta
-            _database.Pap = _operazione == Operazione.aggiornamento_con_pap || _operazione == Operazione.aggiornamento_pianificato_con_pap;
 
             // Connette il database
             if (!_database.Connette(out string errore))
