@@ -79,7 +79,7 @@ La tabella `[tari_utenti_sepi].[UTENTI_AGGIORNAMENTI]` registra i lotti di aggio
 | `cardinalita` | `int` | Sì | Numero di record elaborati o caricati. |
 | `data_ora` | `datetime2(7)` | No | Data e ora di registrazione del lotto. |
 
-La chiave primaria clustered `pk_UTENTI_AGGIORNAMENTI` impedisce di registrare due lotti con lo stesso valore di `aggiornamento`. Il formato `YYYYMMDD` è un esempio di codifica. La tabella non verifica la validità della data contenuta nel codice.
+La chiave primaria clustered `pk_UTENTI_AGGIORNAMENTI` impedisce di registrare due lotti con lo stesso valore di `aggiornamento`. L'ETL valida le date dei lotti nel formato `yyyyMMdd` e ne usa l'ordine cronologico per evitare di sovrascrivere uno snapshot più recente. La tabella non verifica la validità della data contenuta nel codice.
 
 Il vincolo `df_UTENTI_AGGIORNAMENTI_data_ora` assegna a `data_ora` il valore di `SYSDATETIME()` quando la colonna viene omessa in fase di inserimento.
 

@@ -1,5 +1,6 @@
 ﻿using System;    // Namespace per la gestione delle eccezioni
 using System.IO; // Namespace per la gestione dei file
+using System.Threading;
 
 //
 namespace ETL.TariUtentiSepi.Classi
@@ -52,9 +53,9 @@ $@"++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
         public void Avvia(string nomeFile)
         {
             _nomeFile = nomeFile;
-            if (!File.Exists(_nomeFile))
-                ScriveFile(INTESTAZIONE + RITORNO_A_CAPO);
-            Registra("AVVIO PROCEDURA");
+            string riga = Formatta("AVVIO PROCEDURA");
+            ScriveFile(riga, avvio: true);
+            Console.Write(riga);
         }
 
         public void Registra(string messaggio)
@@ -92,11 +93,32 @@ $@"++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
         private string Formatta(string messaggio) =>
             $"{DateTime.Now:dd/MM/yyyy HH:mm:ss} |{_indicatoreLancio}| {messaggio}{RITORNO_A_CAPO}";
 
-        private void ScriveFile(string testo)
+        private FileStream ApreInAppend()
+        {
+            // Su Windows un altro processo può avere il log aperto per una singola riga.
+            // Riprovare solo l'apertura, mai una scrittura che potrebbe essere già avvenuta.
+            for (int tentativo = 0; ; tentativo++)
+            {
+                try
+                {
+                    return new FileStream(_nomeFile, FileMode.Append, FileAccess.Write, FileShare.Read);
+                }
+                catch (IOException errore) when (tentativo < 20 && (errore.HResult & 0xFFFF) is 32 or 33)
+                {
+                    Thread.Sleep(25);
+                }
+            }
+        }
+
+        private void ScriveFile(string testo, bool avvio = false)
         {
             try
             {
-                File.AppendAllText(_nomeFile, testo);
+                using FileStream file = ApreInAppend();
+                using StreamWriter log = new(file);
+                if (avvio && file.Length == 0)
+                    log.WriteLine(INTESTAZIONE);
+                log.Write(testo);
             }
             catch (Exception causa)
             {

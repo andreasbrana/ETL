@@ -204,17 +204,21 @@ Se presente il parametro INI `riduzione_massima_cardinalita_percentuale` (vedi s
 - In caso di errore nella verifica SQL, la transazione viene annullata senza cancellare i dati.
 - Se il parametro è assente o vuoto, il confronto percentuale è disabilitato; tutti i controlli strutturali del CSV e la protezione dai flussi senza record restano attivi.
 
-Il controllo della cardinalità riduce il rischio di snapshot incompleti, ma non certifica da solo l'integrità informativa del flusso. Il controllo della concorrenza e la riconciliazione post-caricamento fanno parte degli ulteriori interventi P0.05.
+La soglia riguarda la variazione rispetto allo storico. La verifica del numero di righe effettivamente pubblicate è sempre obbligatoria.
 
 ### 6.3 Load – Caricamento
 
-1. Aprire la connessione e verificare le strutture dati di destinazione.
-2. Predisporre l'aggiornamento e avviare la transazione.
-3. Caricare i record validati e verificare la cardinalità.
-4. Registrare il lotto di aggiornamento.
-5. Confermare la transazione e rilasciare le risorse.
+#### P0.05 – Gestione della concorrenza e riconciliazione post-caricamento
 
-La pubblicazione dei dati e la registrazione del lotto avvengono nella stessa transazione. Il flusso SEPi è uno snapshot completo; le ulteriori garanzie transazionali e operative sono oggetto degli interventi successivi.
+La prima consultazione del registro evita di leggere un CSV già acquisito. Durante la lettura un altro processo può completare un aggiornamento. Per questo la decisione di sostituire lo snapshot avviene **dentro la transazione**, dopo la validazione completa del CSV.
+
+1. Acquisire con `sys.sp_getapplock` un blocco esclusivo sulla risorsa `ETL.TariUtentiSepi:UTENTI:<object_id>`. Il blocco è comune a tutti i lotti della stessa tabella nel database, anche se le esecuzioni partono da host diversi. SQL Server lo rilascia al commit o al rollback.
+2. Rileggere il registro con `UPDLOCK, HOLDLOCK`. Se il lotto è stato acquisito nel frattempo, chiudere la transazione senza scritture e uscire con codice `0`. Se il lotto è inedito ma esiste una data `yyyyMMdd` successiva, interrompere con codice `1` per preservare lo snapshot più recente.
+3. Applicare l'eventuale soglia di riduzione, cancellare lo snapshot con blocco esclusivo sulla tabella e caricare tutte le righe con `SqlBulkCopy` nella stessa transazione.
+4. Confrontare `COUNT_BIG(*)` su `UTENTI` con il numero di record validati. Inserire nel registro il conteggio verificato. Rileggere la registrazione del lotto, che deve essere unica e avere la stessa cardinalità, e ricontare `UTENTI` per rilevare anche modifiche causate dalla registrazione.
+5. Eseguire il commit solo dopo tutti i riscontri. Il log riporta `righe riconciliate` per le nuove acquisizioni. Una discordanza comporta rollback e codice `1`.
+
+L'attesa per il blocco applicativo è di **10 secondi**. Alla scadenza la procedura termina con codice `1`. Prima di riprovare, verificare l'esito dell'altra esecuzione. Il limite riguarda solo l'acquisizione del blocco. Le letture ordinarie di `UTENTI` possono attendere durante la sostituzione. La riconciliazione controlla i conteggi e la registrazione del lotto. Non confronta ogni singolo valore del CSV con le colonne SQL.
 
 ### 6.4 Diagramma di flusso obiettivo
 
@@ -230,16 +234,22 @@ flowchart TD
     G --> H{Flusso valido?}
     H -- No --> X
     H -- Sì --> I[Apertura transazione]
-    I --> J{Controllo cardinalità preliminare superato?}
+    I --> B1{Blocco esclusivo acquisito?}
+    B1 -- No --> R
+    B1 -- Sì --> B2{Nuova lettura del registro}
+    B2 -- Già acquisito --> B3[Commit senza scritture]
+    B3 --> F
+    B2 -- Superato o errore --> R
+    B2 -- Nuovo --> J{Controllo cardinalità preliminare superato?}
     J -- No --> R
     J -- Sì --> L[Caricamento dati]
     L --> M{Caricamento corretto?}
     M -- No --> R[Rollback]
-    M -- Sì --> N[Verifica cardinalità]
+    M -- Sì --> N[Conteggio righe in UTENTI]
     N --> O{Cardinalità coerente?}
     O -- No --> R
     O -- Sì --> P[Registrazione aggiornamento]
-    P --> Q{Registrazione riuscita?}
+    P --> Q{Registro e conteggio finale coerenti?}
     Q -- No --> R
     Q -- Sì --> S[Commit]
     R --> X
@@ -273,7 +283,7 @@ La chiave primaria identifica il record nel database di destinazione.
 | Campo | Descrizione |
 |---|---|
 | `aggiornamento` | Identificativo univoco del lotto |
-| `cardinalita` | Numero di record elaborati o caricati |
+| `cardinalita` | Numero di righe verificate in `UTENTI` al caricamento del lotto |
 | `data_ora` | Data e ora di registrazione dell'aggiornamento |
 
 ### 7.3 Regole di confronto dei dati testuali
@@ -392,7 +402,7 @@ msbuild ETL.TariUtentiSepi\ETL.TariUtentiSepi.csproj /t:Rebuild /p:Configuration
 
 Il workflow [Build .NET Framework 4.8](https://github.com/andreasbrana/ETL.TariUtentiSepi/actions/workflows/build-net48.yml) compila il progetto in configurazione `Release` mediante MSBuild in un ambiente Windows Server 2022. Si attiva sui push e sulle pull request verso `main` e può essere avviato manualmente. Il badge Build Status mostra l'esito del workflow sul branch `main`.
 
-Prima della pubblicazione il workflow esegue i [test di propagazione degli esiti](Tests/P0.04/) con dati sintetici. Se i test riescono, il workflow pubblica un archivio denominato `ETL.TariUtentiSepi-net48-Release-<run_number>-<run_attempt>`, conservato per 30 giorni. L'archivio contiene l'eseguibile, il file `ETL.TariUtentiSepi.exe.config`, le eventuali DLL e i file PDB di compilazione, la licenza e un riferimento al commit sorgente (`SOURCE.txt`). Non include il file INI operativo, i CSV di produzione o i log applicativi.
+Prima della pubblicazione il workflow esegue i [test del parser](Tests/P0.03/) e i [test di propagazione degli esiti](Tests/P0.04/) con dati sintetici. Se i test riescono, il workflow pubblica un archivio denominato `ETL.TariUtentiSepi-net48-Release-<run_number>-<run_attempt>`, conservato per 30 giorni. L'archivio contiene l'eseguibile, il file `ETL.TariUtentiSepi.exe.config`, le eventuali DLL e i file PDB di compilazione, la licenza e un riferimento al commit sorgente (`SOURCE.txt`). Non include il file INI operativo, i CSV di produzione o i log applicativi.
 
 Per scaricare l'archivio, accedere a **Actions**, selezionare il workflow e la relativa esecuzione, quindi scegliere l'artefatto nella sezione **Artifacts**. È necessario essere autenticati su GitHub e disporre dell'accesso in lettura al repository.
 
@@ -402,7 +412,7 @@ La compilazione automatica non esegue il processo ETL e non accede al database. 
 
 Il workflow dedicato [Integration Tests – SQL Server 2022](.github/workflows/integration-sql2022.yml) si avvia manualmente da **Actions → Integration Tests – SQL Server 2022 → Run workflow**. Compila l'ETL in Release, installa SQL Server 2022 Express su Windows e applica il DDL del repository a un database temporaneo con compatibilità 160.
 
-Il [piano di collaudo](Tests/P0.04-bis/) definisce 12 scenari per ciascuna modalità di lancio. Le 24 prove verificano codici di uscita, log, caricamento, registrazione dei lotti e rollback con dati sintetici.
+Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base e 10 scenari P0.05. Il workflow li esegue con `-a` e `-a -p`, per un totale di 44 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
 
 ### 11.4 Distribuzione
 
@@ -465,15 +475,16 @@ exit $LASTEXITCODE
 
 Use a dedicated service account with limited permissions, manage concurrent runs, check the outcome of each run, and log events and anomalies.
 
-### 13.3 Exit codes (P0.04)
+### 13.3 Exit codes (P0.04 and P0.05)
 
 | Exit code | Outcome |
 |---:|---|
 | `0` | New snapshot committed, or latest batch already recorded with no changes. The help command `-?` also returns `0`. |
 | `1` | Invalid arguments or configuration, unavailable log or database, inaccessible input directory, or no valid batch file. |
 | `1` | Batch lookup, CSV reading or validation, record count check, data loading, transaction or cleanup failed. |
+| `1` | Failed to acquire the application lock, unrecorded batch older than a published batch, or row count or registry mismatch. |
 
-The ETL checks the most recent valid file name matching the configured prefix, an eight-digit `yyyyMMdd` date, suffix and extension. If that batch is already in `UTENTI_AGGIORNAMENTI`, it skips older files. If the registry query fails, it stops before reading the CSV or replacing data.
+The ETL checks the most recent valid file name matching the configured prefix, an eight-digit `yyyyMMdd` date, suffix and extension. If that batch is already in `UTENTI_AGGIORNAMENTI`, it skips older files. If the initial registry query fails, it stops before reading the CSV or replacing data. A batch that another process commits during CSV validation also returns `0` without further writes.
 
 A successful run ends with `CONCLUSIONE PROCEDURA`. On failure, check standard error and the log, when available, for `FALLIMENTO PROCEDURA`. A failure after a confirmed commit, such as a log write error, returns `1` and reports the committed batch. If the transaction outcome is uncertain, check both tables before retrying.
 
@@ -490,7 +501,8 @@ A successful run ends with `CONCLUSIONE PROCEDURA`. On failure, check standard e
 | Connection | Database unreachable |
 | Authorization | Insufficient permissions |
 | Data loading | Failed to insert records |
-| Integrity | Record count mismatch or duplicate batch |
+| Concurrency | Application lock timeout or stale unrecorded batch |
+| Integrity | Row count mismatch or missing or inconsistent registry entry |
 | Transaction | Failed to commit the transaction |
 
 ### 14.2 Transactional integrity
@@ -524,7 +536,7 @@ SELECT COUNT_BIG(*) AS cardinalita
 FROM tari_utenti_sepi.UTENTI;
 ```
 
-This query counts all rows in the table. Whether the count matches the number of records in the latest batch depends on the update strategy.
+After a successful full replacement, this count should equal the latest recorded batch size. Run both checks while no new load is in progress to avoid comparing different snapshots.
 
 ### 15.4 Application event logging
 
@@ -565,11 +577,11 @@ Use synthetic or properly anonymized data for development, testing, and demonstr
 | Configurazione operativa | Lettura INI disponibile; codifica e separatore terminale obbligatori (P0.03-bis); controllo percentuale della cardinalità configurabile |
 | Acquisizione del CSV e validazione del tracciato | Controlli strutturali e protezione dai flussi senza record implementati (P0.03); parser adeguato allo snapshot esaminato (P0.03-bis); tracciato da formalizzare con SEPi |
 | Elaborazione dei record | Da implementare |
-| Caricamento e gestione delle transazioni | Caricamento e rollback verificati su SQL Server 2022 Express con dati sintetici |
-| Registrazione degli aggiornamenti | Lotto e cardinalità registrati nella transazione di caricamento |
+| Caricamento e gestione delle transazioni | Blocco esclusivo, verifica del lotto e rollback (P0.05, §6.3) |
+| Registrazione degli aggiornamenti | Riconciliazione di CSV, tabella e registro prima del commit (P0.05) |
 | Logging applicativo e codici di uscita | Esito finale e codici di uscita implementati (P0.04, §13.3) |
 | Test automatici | [Parser e cardinalità](Tests/P0.03/) e [propagazione degli esiti](Tests/P0.04/) |
-| Collaudo di integrazione | [P0.04-bis](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
+| Collaudo di integrazione | [P0.04-bis e P0.05](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
 | Collaudo funzionale nell’ambiente operativo | Da effettuare |
 
 ## 18. Technical documentation

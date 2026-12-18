@@ -51,10 +51,11 @@ namespace ETL.TariUtentiSepi.Tests
                 Lettura?.Invoke();
             }
 
-            public void SovrascriveDati()
+            public (EsitoImportazione Esito, int Cardinalita) SovrascriveDati()
             {
                 Passi.Add("scrittura");
                 Scrittura?.Invoke();
+                return Acquisito ? (EsitoImportazione.GiaAcquisito, 0) : (EsitoImportazione.Importato, 3);
             }
 
             public void Dispose()
@@ -217,6 +218,12 @@ password={Riservato}");
                     p.CreaLotti();
                     p.Db.Acquisito = true;
                     p.Verifica(0, registro + " rilascio", "lotto già acquisito");
+                }),
+                ("Lotto acquisito da un altro processo durante la lettura", p =>
+                {
+                    p.CreaLotti();
+                    p.Db.Lettura = () => p.Db.Acquisito = true;
+                    p.Verifica(0, scrittura, "lotto già acquisito, nessuna modifica", "-a -p");
                 }),
                 ("Registro illeggibile, nessuna lettura CSV", p =>
                 {
