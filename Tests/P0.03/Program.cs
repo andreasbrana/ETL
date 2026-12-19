@@ -146,6 +146,26 @@ namespace ETL.TariUtentiSepi.Tests
                 foreach (string testo in new[] { "", "  ", "0", "0000", "0,00" })
                     yield return ($"{Intestazione[indice]} nullo da '{testo}'", () => Verifica(indice, testo, DBNull.Value));
 
+            foreach (int indice in new[] { 24, 25, 26 }) // Foglio, Numero, Subalterno
+                foreach (var (testo, atteso) in new (string, object)[]
+                {
+                    ("0007", "7"),
+                    ("0012A", "12A"),
+                    ("12A,00", "12A"),
+                    ("  0012A,00  ", "12A"),
+                    ("0045/2,00", "45/2"),
+                    (" 12  A ", "12  A"),
+                    (" 00A  01234,00 ", "A  01234"),
+                    ("123456\U0001F600", "123456\U0001F600"),
+                    ("", DBNull.Value),
+                    ("   ", DBNull.Value),
+                    ("0", DBNull.Value),
+                    ("0000", DBNull.Value),
+                    ("0,00", DBNull.Value),
+                    ("0000,00", DBNull.Value)
+                })
+                    yield return ($"{Intestazione[indice]} catastale da '{testo}'", () => Verifica(indice, testo, atteso));
+
             static void Verifica(int indice, string testo, object atteso)
             {
                 var campi = CreaRecord();
@@ -155,10 +175,14 @@ namespace ETL.TariUtentiSepi.Tests
                 AsserisceValore(utenze, Intestazione[indice], atteso);
             }
 
+            string[] oltreLimiteCatastale = { " 00AB1234567,00 ", "1234567\U0001F600" };
             foreach (var (indice, errati) in new[]
             {
                 (16, new[] { "", " ", "2026-01-31", "20260131", "1/02/2024", "29/02/2023", "31/04/2026", "01/02/2026 10:00" }),
                 (17, new[] { "28/02/2024", "01/03/24", "31/11/2024", "NULL" }),
+                (24, oltreLimiteCatastale),
+                (25, oltreLimiteCatastale),
+                (26, oltreLimiteCatastale),
                 (27, new[] { "32768", "32.768", "3,00", "1,5", "1.5", "-1", "NULL" }),
                 (29, new[] { "100.000.000,00", "0,001", "0.50", ",50", "1,", "-0,01", "12.34,56", "1..000",
                     "1,234.56", "1.000,1,2", "1 000,00", "1e2", "NULL", "DATO_RISERVATO" })

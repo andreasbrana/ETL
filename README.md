@@ -168,7 +168,7 @@ Se il flusso non soddisfa i requisiti di acquisizione, interrompere l'elaborazio
 - Verificare la compatibilità con i tipi di destinazione e applicare le conversioni necessarie.
 - Rilevare le anomalie e determinare la cardinalità del flusso.
 
-Evitare il troncamento implicito dei valori e l'alterazione dei codici identificativi, inclusa la perdita degli zeri iniziali.
+Il parser rifiuta i valori troppo lunghi senza troncarli. Gli zeri iniziali del codice soggetto rimangono invariati. Per gli identificativi catastali si applicano le regole specifiche di P0.09 descritte di seguito.
 
 #### Protezioni obbligatorie del CSV (P0.03)
 
@@ -207,7 +207,27 @@ Il parser valida l'intero lotto prima della transazione e passa a `SqlBulkCopy` 
 
 Nei campi numerici gli spazi esterni vengono rimossi. Il punto facoltativo separa gruppi di tre cifre. I campi vuoti e gli zeri, inclusi `0000` e `0,00`, diventano `NULL` per entrambi i numeri. La superficie `0,50` vale mezzo metro quadrato. Una data finale vuota diventa `NULL`.
 
-Date impossibili o invertite, valori negativi o fuori intervallo, numeri con raggruppamenti irregolari, più di due decimali, NCF positivo con virgola e la stringa letterale `NULL` nei quattro campi bloccano l'intero lotto con codice `1`. Il log identifica la riga e il campo senza riportare il valore. Le regole per foglio, numero, subalterno e fonte di aggiornamento di NCF rimangono quelle della versione precedente.
+Date impossibili o invertite, valori negativi o fuori intervallo, numeri con raggruppamenti irregolari, più di due decimali, NCF positivo con virgola e la stringa letterale `NULL` nei quattro campi bloccano l'intero lotto con codice `1`. Il log identifica la riga e il campo senza riportare il valore. La fonte di aggiornamento di NCF mantiene le regole della versione precedente.
+
+#### P0.09 – Identificativi catastali
+
+Foglio, Numero (particella) e Subalterno sono identificativi testuali facoltativi. Per ciascuno dei tre campi il parser applica le stesse operazioni, nell'ordine indicato.
+
+1. Elimina gli spazi esterni con `Trim()` e conserva quelli interni.
+2. Rimuove tutti gli zeri iniziali, anche in presenza di lettere o barre.
+3. Rimuove il suffisso finale `,00` anche dai valori alfanumerici.
+4. Se il risultato è vuoto, memorizza `NULL`. Vale anche per i campi vuoti, di soli spazi o di soli zeri.
+5. Verifica il limite di `nvarchar(8)` sul testo risultante. Se supera otto unità UTF-16, rifiuta l'intero lotto prima della scrittura.
+
+| Valore CSV | Valore in `UTENTI` |
+|---|---|
+| `0007` | `7` |
+| `0012A,00` | `12A` |
+| `0045/2,00` | `45/2` |
+| `00AB123456,00` | `AB123456` |
+| `0000,00` | `NULL` |
+
+La normalizzazione è irreversibile. Per esempio, `0007` e `7` producono lo stesso identificativo in tabella.
 
 #### Controllo opzionale della riduzione di cardinalità
 
@@ -458,7 +478,7 @@ La compilazione automatica non esegue il processo ETL e non accede al database. 
 
 Il workflow dedicato [Integration Tests – SQL Server 2022](.github/workflows/integration-sql2022.yml) si avvia manualmente da **Actions → Integration Tests – SQL Server 2022 → Run workflow**. Compila l'ETL in Release, installa SQL Server 2022 Express su Windows e applica il DDL del repository a un database temporaneo con compatibilità 160.
 
-Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05, 9 scenari P0.05-bis, 8 scenari P0.06, 2 scenari P0.07, 15 scenari P0.08 e 13 scenari P0.09. Il workflow li esegue con `-a` e `-a -p`, per un totale di 138 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
+Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05, 9 scenari P0.05-bis, 8 scenari P0.06, 2 scenari P0.07, 15 scenari P0.08 e 15 scenari P0.09. Il workflow li esegue con `-a` e `-a -p`, per un totale di 142 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
 
 ### 11.4 Distribuzione
 

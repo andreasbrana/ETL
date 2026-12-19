@@ -50,6 +50,14 @@ namespace ETL.TariUtentiSepi.Tests
             Superato("P0.09 ripetibile a tabella vuota con registro invariato");
             Carica("Copia di valori tipizzati dopo la migrazione P0.09", "20261202", "B", 4, 2);
 
+            // sys.columns esprime in byte la capacità delle colonne nvarchar.
+            if ((int)_db.Valore(@"SELECT COUNT(*) FROM sys.columns
+                WHERE object_id = OBJECT_ID(N'tari_utenti_sepi.UTENTI')
+                  AND name IN (N'foglio', N'numero', N'subalterno')
+                  AND user_type_id = TYPE_ID(N'nvarchar') AND max_length = 16 AND is_nullable = 1") != 3)
+                throw new InvalidDataException("Schema degli identificativi catastali inatteso.");
+            Superato("Foglio, numero e subalterno conservano nvarchar(8) NULL");
+
             string csv = Csv("C", 4);
             const string esito = "categoria=Validazione lette=2 validate=1 caricate=0 scartate=1";
             void RifiutaSecondaRiga(string caso, string originale, string sostituto, string colonna) =>
@@ -60,6 +68,8 @@ namespace ETL.TariUtentiSepi.Tests
             RifiutaSecondaRiga("NCF fuori intervallo", ";0000;", ";32768;", "'NCF'");
             RifiutaSecondaRiga("Migliaia irregolari", ";0,00;", ";12.34,56;", "'Superficie'");
             RifiutaSecondaRiga("Superficie con arrotondamento", ";0,00;", ";0,005;", "'Superficie'");
+            RifiutaSecondaRiga("Foglio oltre il limite dopo la normalizzazione", ";0000,00;",
+                "; 00AB1234567,00 ;", "'Foglio' supera la lunghezza massima 8");
         }
 
         private void VerificaVincoliUtenti()

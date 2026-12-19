@@ -81,6 +81,8 @@ La chiave `id` identifica il record nel database. Per identificare le utenze nel
 
 I vincoli `ck_UTENTI_ncf`, `ck_UTENTI_superficie` e `ck_UTENTI_date_occupazione` valgono anche per gli inserimenti diretti. La copia massiva dell'ETL usa `CheckConstraints` e `KeepNulls`. La fonte di aggiornamento di NCF rimane testuale.
 
+Le colonne `foglio`, `numero` (particella) e `subalterno` restano `nvarchar(8) NULL`. Il parser applica la [normalizzazione degli identificativi catastali](../README.md#p009--identificativi-catastali) prima di verificare la lunghezza. La migrazione P0.09 non modifica queste tre colonne.
+
 ### 4.2 UTENTI_AGGIORNAMENTI
 
 La tabella `[tari_utenti_sepi].[UTENTI_AGGIORNAMENTI]` registra i lotti di aggiornamento elaborati dal processo ETL.
