@@ -79,7 +79,7 @@ La chiave `id` identifica il record nel database. Per identificare le utenze nel
 | `data_inizio_occupazione` | `date NOT NULL` | Data obbligatoria |
 | `data_fine_occupazione` | `date NULL` | Data uguale o successiva all'inizio oppure `NULL` |
 
-I vincoli `ck_UTENTI_ncf`, `ck_UTENTI_superficie` e `ck_UTENTI_date_occupazione` valgono anche per gli inserimenti diretti. La copia massiva dell'ETL usa `CheckConstraints` e `KeepNulls`. La fonte di aggiornamento di NCF rimane testuale.
+I vincoli `ck_UTENTI_ncf`, `ck_UTENTI_superficie` e `ck_UTENTI_date_occupazione` valgono anche per gli inserimenti diretti. La copia massiva dell'ETL usa `CheckConstraints` e `KeepNulls`. La colonna `fonte_aggiornamento_ncf` rimane `nvarchar(32) NULL`. La [normalizzazione della fonte](../README.md#p009--fonte-aggiornamento-ncf) è indipendente dal valore di `ncf`. La migrazione P0.09 lascia invariata la colonna della fonte.
 
 Le colonne `foglio`, `numero` (particella) e `subalterno` restano `nvarchar(8) NULL`. Il parser applica la [normalizzazione degli identificativi catastali](../README.md#p009--identificativi-catastali) prima di verificare la lunghezza. La migrazione P0.09 non modifica queste tre colonne.
 

@@ -166,6 +166,34 @@ namespace ETL.TariUtentiSepi.Tests
                 })
                     yield return ($"{Intestazione[indice]} catastale da '{testo}'", () => Verifica(indice, testo, atteso));
 
+            foreach (var (ncf, fonte, atteso) in new (string, string, object)[]
+            {
+                ("", "0001", "1"),
+                ("", "0012A", "12A"),
+                ("3", "0012,00", "12"),
+                ("3", "ANAGRAFE,00", "ANAGRAFE"),
+                ("", "  00DA  ANAGRAFE,00  ", "DA  ANAGRAFE"),
+                ("3", " Dichiarazione utente ", "Dichiarazione utente"),
+                ("3", "", DBNull.Value),
+                ("3", "   ", DBNull.Value),
+                ("3", "0", DBNull.Value),
+                ("", "0000", DBNull.Value),
+                ("3", "0,00", DBNull.Value),
+                ("3", "0000,00", DBNull.Value),
+                ("", " 00" + new string('A', 32) + ",00 ", new string('A', 32)),
+                ("3", new string('A', 30) + "\U0001F600", new string('A', 30) + "\U0001F600")
+            })
+                yield return ($"Fonte aggiornamento NCF da '{fonte}' con NCF '{ncf}'", () =>
+                {
+                    var campi = CreaRecord();
+                    campi[27] = ncf;
+                    campi[28] = fonte;
+                    var utenze = NuovaUtenza();
+                    Legge(utenze, Header + "\n" + Riga(campi));
+                    AsserisceValore(utenze, "Fonte aggiornamento NCF", atteso);
+                    AsserisceValore(utenze, "NCF", ncf.Length == 0 ? DBNull.Value : (short)3);
+                });
+
             static void Verifica(int indice, string testo, object atteso)
             {
                 var campi = CreaRecord();
@@ -184,6 +212,7 @@ namespace ETL.TariUtentiSepi.Tests
                 (25, oltreLimiteCatastale),
                 (26, oltreLimiteCatastale),
                 (27, new[] { "32768", "32.768", "3,00", "1,5", "1.5", "-1", "NULL" }),
+                (28, new[] { " 00" + "DATO_RISERVATO".PadRight(33, 'A') + ",00 ", new string('A', 31) + "\U0001F600" }),
                 (29, new[] { "100.000.000,00", "0,001", "0.50", ",50", "1,", "-0,01", "12.34,56", "1..000",
                     "1,234.56", "1.000,1,2", "1 000,00", "1e2", "NULL", "DATO_RISERVATO" })
             })

@@ -111,7 +111,8 @@ namespace ETL.TariUtentiSepi.Tests
         {
             using var comando = new SqlCommand(@"
                 SELECT codice_soggetto, cognome_denominazione, superficie, ncf,
-                       data_inizio_occupazione, data_fine_occupazione, foglio, numero, subalterno
+                       data_inizio_occupazione, data_fine_occupazione, foglio, numero, subalterno,
+                       fonte_aggiornamento_ncf
                 FROM tari_utenti_sepi.UTENTI ORDER BY codice_soggetto", _connessione);
             using (var righe = comando.ExecuteReader())
             {
@@ -131,6 +132,9 @@ namespace ETL.TariUtentiSepi.Tests
                         ? righe.GetString(6) != "7" || righe.GetString(7) != "45/2" || righe.GetString(8) != "A  01234"
                         : !righe.IsDBNull(6) || !righe.IsDBNull(7) || !righe.IsDBNull(8))
                         throw new InvalidOperationException($"Identificativi catastali errati alla riga {i}.");
+                    string fonte = i switch { 2 => "DA  ANAGRAFE", 4 => "DICHIARAZIONE  UTENTE 1234567890", _ => null };
+                    if (fonte == null ? !righe.IsDBNull(9) : righe.GetString(9) != fonte)
+                        throw new InvalidOperationException($"Fonte aggiornamento NCF errata alla riga {i}.");
                 }
                 if (righe.Read())
                     throw new InvalidOperationException("Record residui in UTENTI.");

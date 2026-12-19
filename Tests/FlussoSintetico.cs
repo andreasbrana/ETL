@@ -38,6 +38,13 @@ namespace ETL.TariUtentiSepi.Tests
                     campi[25] = "   ";
                 }
                 campi[27] = i == 1 ? "0003" : i == 2 ? "0000" : "";
+                campi[28] = i switch
+                {
+                    2 => " 00DA  ANAGRAFE,00 ",
+                    3 => "000,00",
+                    4 => " 00DICHIARAZIONE  UTENTE 1234567890,00 ",
+                    _ => ""
+                };
                 campi[29] = i switch { 1 => "1.234,56", 2 => "0,00", 3 => "0012,00", _ => "0,50" };
                 testo.Append(string.Join(";", campi)).Append(";\n");
             }

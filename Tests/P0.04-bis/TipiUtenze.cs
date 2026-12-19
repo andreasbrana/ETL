@@ -58,6 +58,13 @@ namespace ETL.TariUtentiSepi.Tests
                 throw new InvalidDataException("Schema degli identificativi catastali inatteso.");
             Superato("Foglio, numero e subalterno conservano nvarchar(8) NULL");
 
+            if ((int)_db.Valore(@"SELECT COUNT(*) FROM sys.columns
+                WHERE object_id = OBJECT_ID(N'tari_utenti_sepi.UTENTI')
+                  AND name = N'fonte_aggiornamento_ncf' AND user_type_id = TYPE_ID(N'nvarchar')
+                  AND max_length = 64 AND is_nullable = 1") != 1)
+                throw new InvalidDataException("Schema della fonte di aggiornamento NCF inatteso.");
+            Superato("Fonte aggiornamento NCF conserva nvarchar(32) NULL");
+
             string csv = Csv("C", 4);
             const string esito = "categoria=Validazione lette=2 validate=1 caricate=0 scartate=1";
             void RifiutaSecondaRiga(string caso, string originale, string sostituto, string colonna) =>
@@ -70,6 +77,9 @@ namespace ETL.TariUtentiSepi.Tests
             RifiutaSecondaRiga("Superficie con arrotondamento", ";0,00;", ";0,005;", "'Superficie'");
             RifiutaSecondaRiga("Foglio oltre il limite dopo la normalizzazione", ";0000,00;",
                 "; 00AB1234567,00 ;", "'Foglio' supera la lunghezza massima 8");
+            RifiutaSecondaRiga("Fonte aggiornamento NCF oltre il limite dopo la normalizzazione",
+                "; 00DA  ANAGRAFE,00 ;", "; 00" + Riservato.PadRight(33, 'A') + ",00 ;",
+                "'Fonte aggiornamento NCF' supera la lunghezza massima 32");
         }
 
         private void VerificaVincoliUtenti()

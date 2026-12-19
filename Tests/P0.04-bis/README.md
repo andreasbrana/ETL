@@ -18,7 +18,7 @@ Il [workflow](../../.github/workflows/integration-sql2022.yml) è separato dalla
 
 ## Criteri di accettazione
 
-I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis, gli 8 di P0.06, i 2 di P0.07, i 15 di P0.08 e i 15 di P0.09 si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **142 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
+I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis, gli 8 di P0.06, i 2 di P0.07, i 15 di P0.08 e i 17 di P0.09 si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **146 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
 
 | Prova | Codice ETL | Riscontro SQL |
 |---|---:|---|
@@ -132,7 +132,7 @@ Le [prove SQL dirette](TipiUtenze.cs) usano il login ETL e verificano i vincoli 
 | NCF e superficie uguali a zero o negativi | Errore SQL 547 per ciascun inserimento |
 | Data iniziale assente o data finale precedente | Errore SQL 515 per l'inizio assente e 547 per l'intervallo invertito |
 
-Altre dodici prove usano un database effimero con le quattro colonne testuali di `alpha.4`.
+Altre quattordici prove usano un database effimero con le quattro colonne testuali di `alpha.4`.
 
 | Prove | Risultato atteso |
 |---|---|
@@ -142,8 +142,12 @@ Altre dodici prove usano un database effimero con le quattro colonne testuali di
 | Inizio assente, fine precedente, NCF eccessivo, migliaia irregolari, superficie con tre decimali | Cinque lotti rifiutati alla seconda riga dati con codice 1, entrambe le tabelle invariate |
 | Tipi degli identificativi catastali dopo la migrazione | Foglio, Numero e Subalterno rimangono `nvarchar(8) NULL` |
 | Foglio di nove unità UTF-16 dopo la normalizzazione | Lotto rifiutato alla seconda riga dati con codice 1, entrambe le tabelle invariate |
+| Tipo della fonte di aggiornamento NCF dopo la migrazione | `fonte_aggiornamento_ncf` rimane `nvarchar(32) NULL` |
+| Fonte di 33 unità UTF-16 dopo la normalizzazione | Rifiuto alla seconda riga dati con codice 1, tabelle invariate e valore assente dalla diagnostica |
 
 Nelle prove di caricamento la suite rilegge i tre identificativi da SQL Server e confronta i valori con le stringhe attese, compresi gli spazi interni e le barre. Verifica anche i `NULL` per soli zeri, soli spazi e campo vuoto.
+
+Per la fonte NCF si controllano la presenza di `NULL` con NCF positivo, la conservazione della descrizione con NCF nullo, gli spazi interni multipli, la conversione in `NULL` dei valori di soli zeri e il caricamento al limite di 32 unità UTF-16.
 
 Solo la preparazione del collaudo rimuove la riga sintetica prima delle prove a tabella vuota.
 
