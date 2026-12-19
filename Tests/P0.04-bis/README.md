@@ -172,4 +172,4 @@ Le [13 prove](MigrazioneUtenze.cs) usano un database effimero distinto. Il colla
 - Una connessione Windows prepara il database e verifica i risultati. L'ETL usa un login SQL temporaneo dedicato. Il login appartiene al solo ruolo applicativo `etl_tari_caricamento` oltre a `public`. La password del login viene protetta con DPAPI nel profilo del runner.
 - Il programma genera CSV sintetici, file DPAPI, INI e log in una cartella temporanea. Al termine rimuove i file, il login e il database. Il workflow non pubblica artefatti e GitHub elimina la macchina virtuale.
 
-Restano da verificare separatamente il comportamento della rete e i volumi effettivi nell'ambiente operativo.
+La suite automatica usa un’istanza locale e dati sintetici. Il [collaudo operativo della Fase 1](../../ROADMAP.md#punto-di-partenza) si è concluso con successo. La verifica della rete e dei volumi della versione candidata P1 è prevista in [P1.06](../../ROADMAP.md#p106--collaudo-integrato-e-chiusura-di-p1).

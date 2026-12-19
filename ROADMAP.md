@@ -1,0 +1,104 @@
+# Fase 2 · Consolidamento dell’affidabilità
+
+**Fase pianificata.** Il primo intervento è [P1.01](#p101--gestione-dei-timeout-e-prevenzione-dei-blocchi-indefiniti).
+
+L’obiettivo è proteggere l’ultimo snapshot valido in caso di rallentamenti, errori o esecuzioni concorrenti. Lo scheduler continua a ricevere `0` per il successo e `1` per il fallimento. In caso di errore il log deve consentire all’operatore di distinguere un rollback riuscito, una pubblicazione già confermata e un esito incerto.
+
+## Punto di partenza
+
+La Fase 1 è chiusa con [`v1.1.0-alpha.6`](https://github.com/andreasbrana/ETL.TariUtentiSepi/releases/tag/v1.1.0-alpha.6) sul commit [`d947eb2`](https://github.com/andreasbrana/ETL.TariUtentiSepi/commit/d947eb27e6c85836d74ecb99c68a74a795971d11). Le **438 prove automatiche** sono riuscite. La [build Windows](https://github.com/andreasbrana/ETL.TariUtentiSepi/actions/runs/50454040388) ha superato 192 prove del parser e 74 degli esiti. Il [collaudo SQL Server 2022](https://github.com/andreasbrana/ETL.TariUtentiSepi/actions/runs/50455625427) ha superato 172 prove di integrazione.
+
+**Integrazione al verbale di chiusura P0.** Dopo la pubblicazione del tag sono state confermate la revoca del precedente token presso Telegram e la conclusione con successo del collaudo nell’ambiente operativo. Entrambe le verifiche residue di P0 sono chiuse.
+
+## Ordine degli interventi
+
+| Ordine | Intervento | Risultato da verificare |
+|---|---|---|
+| [P1.01](#p101--gestione-dei-timeout-e-prevenzione-dei-blocchi-indefiniti) | Gestione dei timeout e prevenzione dei blocchi indefiniti | L’ETL esce autonomamente se la preparazione o la copia massiva supera il tempo previsto. |
+| [P1.02](#p102--gestione-delle-eccezioni-e-indicazioni-per-il-recupero) | Gestione delle eccezioni e indicazioni per il recupero | L’operatore distingue quando riprovare, quando correggere la causa e quando verificare il commit. |
+| [P1.03](#p103--validazione-del-csv-e-consegna-sepi) | Validazione del CSV e consegna SEPi | Il tracciato e le due modalità di consegna hanno criteri di accettazione riproducibili. |
+| [P1.04](#p104--concorrenza-e-ripresa-dopo-uninterruzione) | Concorrenza e ripresa dopo un’interruzione | Una seconda esecuzione può ripartire senza duplicare il lotto o sovrascrivere dati più recenti. |
+| [P1.05](#p105--credenziali-e-privilegi-sql-server) | Credenziali e privilegi SQL Server | Il rinnovo delle credenziali è verificabile con l’identità di servizio e i soli privilegi previsti. |
+| [P1.06](#p106--collaudo-integrato-e-chiusura-di-p1) | Collaudo integrato e chiusura di P1 | Una versione candidata supera le regressioni e le prove operative della Fase 2. |
+
+Ogni intervento estende le protezioni di P0 con prove mirate nella stessa PR. P1.02 utilizza gli esiti definiti in P1.01. P1.04 li verifica con più sessioni SQL. P1.06 riunisce i risultati dei cinque interventi precedenti.
+
+## P1.01 – Gestione dei timeout e prevenzione dei blocchi indefiniti
+
+Il blocco applicativo impedisce due caricamenti simultanei. Dopo averlo acquisito, l’ETL può ancora restare in attesa di una tabella occupata o del completamento della copia massiva. In entrambi i punti la versione di partenza consente un’attesa illimitata mentre la transazione è aperta.
+
+### Tempi di attesa in alpha.6
+
+| Operazione | Limite attuale | Riferimento |
+|---|---:|---|
+| Connessione iniziale | 15 s | [AccessoDatabase.cs](https://github.com/andreasbrana/ETL.TariUtentiSepi/blob/v1.1.0-alpha.6/ETL.TariUtentiSepi/Classi/AccessoDatabase.cs#L86-L106) |
+| Blocco applicativo | 10 s | [Utenze.cs](https://github.com/andreasbrana/ETL.TariUtentiSepi/blob/v1.1.0-alpha.6/ETL.TariUtentiSepi/Classi/Utenze.cs#L564-L580), `sp_getapplock` |
+| Comandi SQL ordinari | 30 s, predefiniti da `System.Data.SqlClient` | [Database.cs](https://github.com/andreasbrana/ETL.TariUtentiSepi/blob/v1.1.0-alpha.6/ETL.TariUtentiSepi/Classi/Database.cs#L130-L137) e [Utenze.cs](ETL.TariUtentiSepi/Classi/Utenze.cs) |
+| Preparazione di `UTENTI` | **Illimitato** | [`CancellaDati`](https://github.com/andreasbrana/ETL.TariUtentiSepi/blob/v1.1.0-alpha.6/ETL.TariUtentiSepi/Classi/Utenze.cs#L77-L86), `CommandTimeout = 0` |
+| Copia massiva | **Illimitato** | [`InserisceDati`](https://github.com/andreasbrana/ETL.TariUtentiSepi/blob/v1.1.0-alpha.6/ETL.TariUtentiSepi/Classi/Utenze.cs#L174-L189), `BulkCopyTimeout = 0` |
+| Riscontro dopo perdita della risposta al commit | 5 s per riconnettersi, 10 s per il blocco, 15 s per la query | [Utenze.Commit.cs](https://github.com/andreasbrana/ETL.TariUtentiSepi/blob/v1.1.0-alpha.6/ETL.TariUtentiSepi/Classi/Utenze.Commit.cs#L42-L60) |
+
+I timeout si applicano alle singole operazioni. La durata complessiva dipende anche dalla lettura del CSV, dalla rete, dal rollback e dall’eventuale verifica del commit. Il limite di 60 secondi del [programma di collaudo](Tests/P0.04-bis/Program.cs) serve a interrompere una prova bloccata. Per i casi di timeout scegliere limiti di prova brevi, lasciando tempo per il rollback e l’uscita del processo.
+
+### Requisiti e decisioni aperte
+
+1. **Configurazione.** Prevedere due limiti indipendenti in secondi per preparazione e copia. Con l’INI di P0 usare valori predefiniti finiti. Prima di accedere al database, rifiutare chiavi duplicate e valori vuoti, non interi, non positivi o fuori intervallo.
+2. **Taratura.** Misurare separatamente preparazione e copia per lotti ordinari e di picco. Documentare volumi, durate, margine e finestra dello scheduler. Nomi delle chiavi, valori predefiniti e intervalli ammessi saranno definiti nella PR P1.01 sulla base delle misure. L’INI attuale resta valido.
+3. **Gestione dell’errore.** Distinguere il timeout di connessione, l’attesa del blocco, la preparazione, la copia e la verifica del commit. Registrare operazione, limite, durata e identificativo dell’esecuzione, senza credenziali, percorsi o valori del CSV. Mantenere i [codici di uscita](README.md#133-exit-codes).
+4. **Integrità.** Se il timeout precede l’invio del commit, tentare il rollback dell’eventuale transazione aperta e rilasciare la sessione. Se il ripristino non è verificabile, segnalare l’incertezza. Se manca la risposta a un commit già inviato, applicare [P0.05-bis](README.md#p005-bis--gestione-dellincertezza-dellesito-del-commit) senza ripetere automaticamente il caricamento o il commit.
+
+### Prove di accettazione
+
+Eseguire le prove di processo in modalità manuale (`-a`) e pianificata (`-a -p`). Per i blocchi SQL usare un database temporaneo con dati sintetici e attese controllate. Impostare limiti diversi per preparazione e copia, così da rilevare anche uno scambio dei due parametri. Dopo l’uscita dell’ETL e il rilascio dei blocchi di prova, verificare da una seconda sessione le righe di `UTENTI`, il registro `UTENTI_AGGIORNAMENTI` e la disponibilità del blocco applicativo.
+
+| Prova | Esito atteso |
+|---|---|
+| INI precedente, limiti validi e valori ai due estremi ammessi | Avvio riuscito con limiti finiti. Un lotto valido si pubblica una volta con codice `0`. |
+| Parametro presente ma non valido | Codice `1` in configurazione, senza tentativi di connessione. |
+| Un’altra sessione trattiene il blocco applicativo oltre i 10 s | Codice `1` in concorrenza. La preparazione non inizia. |
+| Una sessione trattiene un blocco incompatibile con `PreparaCaricamento` | Scade il limite di preparazione. Codice `1`, snapshot e registro invariati. |
+| Copia rallentata dopo la cancellazione, anche oltre il primo batch di 10.000 righe | Scade il limite di copia. Codice `1`, rollback di tutti i batch e ripristino delle due tabelle. |
+| Rimozione del blocco e rilancio dello stesso lotto | Una sola pubblicazione con codice `0`. Il successivo duplicato restituisce `0` senza scritture. |
+| Perdita della risposta al commit e timeout nella verifica | Codice `1`, esito incerto, nessun secondo tentativo automatico. |
+
+**Criterio di chiusura di P1.01.** Le prove devono identificare il limite scaduto, verificare l’uscita autonoma entro il margine di prova documentato e dimostrare l’integrità dello snapshot. Se il collaudo deve terminare forzatamente l’ETL, la prova fallisce.
+
+## P1.02 – Gestione delle eccezioni e indicazioni per il recupero
+
+Estendere la [classificazione degli errori](ETL.TariUtentiSepi/Classi/Esecuzione.cs) ai guasti concatenati. Una causa secondaria, come un errore nel rilascio della connessione, deve lasciare riconoscibili l’errore iniziale e l’eventuale pubblicazione già confermata.
+
+**Accettazione.** Simulare errore SQL seguito da rollback fallito, log indisponibile dopo il commit e disconnessione durante la verifica. Controllare un unico esito finale, i conteggi, la riservatezza e l’indicazione operativa anche su standard error se il log è indisponibile. Documentare per ciascun caso se occorre correggere la causa, riprovare o verificare manualmente il lotto.
+
+## P1.03 – Validazione del CSV e consegna SEPi
+
+Confrontare le specifiche disponibili con il [tracciato osservato](README.md#62-transform--elaborazione-e-validazione). Distinguere le convenzioni confermate da SEPi da quelle ancora da concordare. Conservare le regole P0.09 per date, numeri, zeri iniziali e identificativi catastali. Ogni variazione richiede una decisione esplicita sul dato interessato.
+
+**Accettazione.** Provare consegna parziale, cambio di codifica, colonne mancanti o aggiuntive, manifest tardivo e file troncato dopo una riga completa. Documentare quali anomalie intercetta ciascuna [modalità di consegna](README.md#123-consegna-del-csv-p008). In `solo_csv` un file stabile può essere incompleto. Verificare l’avviso di garanzie ridotte. Un manifest presente ma errato deve bloccare il lotto prima della scrittura.
+
+## P1.04 – Concorrenza e ripresa dopo un’interruzione
+
+Estendere le [prove di concorrenza](Tests/P0.04-bis/ConcorrenzaERiconciliazione.cs) al caso in cui il processo che detiene il blocco fallisce durante la copia mentre un secondo processo attende.
+
+**Accettazione.** Ripetere con lotti uguali e diversi. Verificare che i blocchi siano rilasciati, che ogni lotto sia registrato al massimo una volta e che lo snapshot corrisponda per intero al lotto più recente pubblicato. Se il secondo processo esaurisce l’attesa, verificare anche il successivo rilancio controllato.
+
+## P1.05 – Credenziali e privilegi SQL Server
+
+Verificare il rinnovo delle credenziali SQL protette con DPAPI e l’esecuzione con autenticazione Windows. Mantenere TLS con verifica del certificato e il [ruolo ETL dedicato](Database/README.md#77-privilegi-di-esecuzione-p006).
+
+**Accettazione.** Provare il profilo Windows errato, il file DPAPI non utilizzabile, il certificato non attendibile e la mancanza di un privilegio necessario. Ogni errore deve impedire la pubblicazione senza ripiego su altre credenziali. Verificare il successivo avvio con l’identità corretta, senza divulgare segreti o ampliare i privilegi. Distinguere le prove sul runner dai controlli sull’account di servizio.
+
+## P1.06 – Collaudo integrato e chiusura di P1
+
+Chiudere la fase su un unico commit candidato dopo aver raccolto le seguenti evidenze.
+
+- [ ] P1.01–P1.05 hanno PR integrate, criteri verificati e istruzioni operative aggiornate.
+- [ ] La [build Windows](.github/workflows/build-net48.yml) e il [collaudo SQL Server 2022](.github/workflows/integration-sql2022.yml) superano le regressioni P0 e le nuove prove. Il verbale riporta commit, collegamenti alle esecuzioni ed esiti per modalità.
+- [ ] Il collaudo della versione candidata verifica i tempi su volumi rappresentativi, l’esecuzione con l’account del servizio e il recupero dopo un errore. Si conservano solo evidenze tecniche prive di dati personali.
+- [ ] Il verbale distingue anomalie risolte, eventuali limiti residui e decisione sulla versione da consolidare.
+
+## Confini della fase
+
+P1 mantiene .NET Framework 4.8, `System.Data.SqlClient` e la pubblicazione transazionale dello snapshot. Le prove di affidabilità usano i workflow esistenti.
+
+- **P2 · Evoluzione architetturale.** Separazione delle fasi ETL, staging, riprogettazione del logging e del registro, riconciliazione estesa e ulteriori tipizzazioni.
+- **P3 · Modernizzazione tecnologica.** Scelta del framework di destinazione, progetto SDK-style, `Microsoft.Data.SqlClient` e revisione dell’automazione CI.

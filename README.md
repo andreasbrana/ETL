@@ -13,7 +13,7 @@ ETL process to acquire, process, and update TARI (waste tax) user records from S
 <!-- Procedura ETL (*Extract, Transform, Load*) per acquisire, elaborare e aggiornare nel Sistema Informativo Ambientale del Comune di Pisa l'anagrafe degli utenti della Tassa sui Rifiuti (TARI) proveniente dal gestionale di SEPi S.p.A. (Società Entrate Pisa). -->
 
 > [!IMPORTANT]
-> The project is currently under development. The executable can replace the TARI snapshot and register a batch in SQL Server. Use an isolated test database and synthetic data until integration testing is complete. See the [development status](#17-development-status) section for details.
+> The project is in alpha. The executable can replace the TARI snapshot and register a batch in SQL Server. Use an isolated database and synthetic data for testing. See the [development status](#17-development-status) and the [Phase 2 roadmap](ROADMAP.md).
 
 ## Indice
 
@@ -407,6 +407,7 @@ ETL.TariUtentiSepi/
 ├── .gitattributes
 ├── .gitignore
 ├── LICENSE
+├── ROADMAP.md
 └── README.md
 ```
 
@@ -422,6 +423,7 @@ ETL.TariUtentiSepi/
 | [ETL.TariUtentiSepi.slnx](ETL.TariUtentiSepi.slnx) | Soluzione Visual Studio |
 | [LICENSE](LICENSE) | Licenza di distribuzione |
 | [README.md](README.md) | Documentazione generale |
+| [ROADMAP.md](ROADMAP.md) | Fase 2, priorità e criteri di accettazione |
 
 ## 10. Requisiti di sistema
 
@@ -748,6 +750,10 @@ Use synthetic or properly anonymized data for development, testing, and demonstr
 
 ## 17. Development status
 
+**Fase 1 chiusa** con [`v1.1.0-alpha.6`](https://github.com/andreasbrana/ETL.TariUtentiSepi/releases/tag/v1.1.0-alpha.6). Le [conferme successive al verbale](ROADMAP.md#punto-di-partenza) completano le verifiche operative di P0.
+
+La [roadmap della Fase 2](ROADMAP.md) pianifica il consolidamento dell’affidabilità. Il primo intervento previsto è [P1.01 – Gestione dei timeout e prevenzione dei blocchi indefiniti](ROADMAP.md#p101--gestione-dei-timeout-e-prevenzione-dei-blocchi-indefiniti).
+
 | Componente | Stato |
 |---|---|
 | Soluzione Visual Studio e progetto C# | Predisposti |
@@ -765,7 +771,7 @@ Use synthetic or properly anonymized data for development, testing, and demonstr
 | Logging applicativo e codici di uscita | Esito e codici di uscita (§13.3), identificativo comune al registro SQL, durata, conteggi e categoria degli errori (P0.07, §15.4) |
 | Test automatici | [Parser e cardinalità](Tests/P0.03/) e [propagazione degli esiti](Tests/P0.04/) |
 | Collaudo di integrazione | [P0.04-bis, P0.05, P0.05-bis, P0.06, P0.07, P0.08, P0.09 e P0.09-bis](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
-| Collaudo funzionale nell’ambiente operativo | Da effettuare |
+| Collaudo funzionale nell’ambiente operativo | Concluso con successo per la Fase 1 |
 
 ## 18. Technical documentation
 
