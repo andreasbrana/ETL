@@ -3,8 +3,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
-using static ETL.TariUtentiSepi.Tests.FlussoSintetico;
 using System.Text.RegularExpressions;
+using static ETL.TariUtentiSepi.Tests.FlussoSintetico;
 
 namespace ETL.TariUtentiSepi.Tests
 {
@@ -20,6 +20,10 @@ namespace ETL.TariUtentiSepi.Tests
                 finale.Contains("preparazione_ms=") != (operazione is "preparazione" or "copia" or "verifica_commit_lettura") ||
                 finale.Contains("copia_ms=") != (operazione is "copia" or "verifica_commit_lettura"))
                 throw new InvalidDataException($"Timeout inatteso per {operazione} dopo {durata} ms. " + finale);
+            if (operazione is "preparazione" or "copia" &&
+                (!finale.Contains("categoria=Caricamento") || !finale.Contains("caricate=0") ||
+                 LeggeLog().Contains("FINE AGGIORNAMENTO")))
+                throw new InvalidDataException("Esito inatteso dopo il timeout durante il caricamento.");
             Console.WriteLine($"[P1.01] {_argomenti} {scadenza.Value} prova_ms={durata}");
         }
 
@@ -37,6 +41,13 @@ namespace ETL.TariUtentiSepi.Tests
             string originale = File.ReadAllText(Ini);
             void Limiti(int preparazione, int copia) => File.WriteAllText(Ini, originale +
                 $"\ntimeout_preparazione_secondi={preparazione}\ntimeout_copia_secondi={copia}\n");
+
+            Limiti(0, 120);
+            var errore = EsegueProcesso();
+            if (errore.Codice != 1 || File.Exists(Log) || !errore.Testo.Contains("categoria=Configurazione") ||
+                !errore.Testo.Contains("DATABASE-timeout_preparazione_secondi"))
+                throw new InvalidDataException("Timeout nullo accettato o controllo di configurazione tardivo.");
+            Superato("Timeout nullo respinto prima del log e della connessione", 1);
 
             Limiti(1, 3600);
             Carica("Limiti di preparazione minimo e di copia massimo", "20261001", "A", 3, 1);
@@ -61,13 +72,13 @@ namespace ETL.TariUtentiSepi.Tests
             }
 
             Limiti(2, 4);
+            string utenti = _db.Utenti(), registro = _db.Registro();
             _db.Esegue(@"BEGIN TRANSACTION;
                 SELECT COUNT_BIG(*) FROM tari_utenti_sepi.UTENTI WITH (TABLOCK, HOLDLOCK);");
             try
             {
                 var tempo = Stopwatch.StartNew();
-                VerificaInvarianza("Preparazione bloccata", "20261003", Csv("C", 3),
-                    "timeout operazione=preparazione", riepilogo: "categoria=Caricamento");
+                Avvia("Preparazione bloccata", "20261003", Csv("C", 3), 1, "timeout operazione=preparazione");
                 VerificaTimeout(tempo, "preparazione", 2);
             }
             finally
@@ -75,6 +86,9 @@ namespace ETL.TariUtentiSepi.Tests
                 _db.Esegue("ROLLBACK TRANSACTION");
             }
             VerificaRilascio();
+            if (_db.Utenti() != utenti || _db.Registro() != registro)
+                throw new InvalidDataException("Dati alterati dopo il timeout di preparazione.");
+            Superato("Preparazione bloccata, dati invariati dopo il rilascio del blocco", 1);
             Carica("Rilancio dopo timeout di preparazione", "20261003", "C", 3, 3);
             VerificaInvarianza("Duplicato dopo timeout di preparazione", "20261003", Csv("C", 3),
                 "lotto già acquisito", 0);
@@ -128,11 +142,13 @@ namespace ETL.TariUtentiSepi.Tests
         private void MisuraCaricamento()
         {
             int lotti = 0;
-            foreach (int righe in new[] { 10000, 100000 })
+            foreach (int righe in new[] { 66820, 100000 })
             {
                 // Il secondo lancio sostituisce uno snapshot della stessa dimensione.
-                Carica("Prepara volume di prova", "2026110" + ++lotti, "M", righe, lotti);
-                Carica("Misura sostituzione", "2026110" + ++lotti, "N", righe, lotti);
+                lotti++;
+                Carica($"Prepara snapshot da {righe} righe", "2026110" + lotti, "M", righe, lotti);
+                lotti++;
+                Carica($"Misura sostituzione di {righe} righe", "2026110" + lotti, "N", righe, lotti);
                 string finale = UltimoEvento(LeggeLog());
                 var tempi = Regex.Match(finale, @"preparazione_ms=\d+ copia_ms=\d+");
                 var totale = Regex.Match(finale, @"durata_ms=\d+");

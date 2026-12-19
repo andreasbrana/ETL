@@ -449,7 +449,7 @@ autenticazione=windows");
                 })
             };
 
-            casi = casi.Concat(ProveConsegna()).ToArray();
+            casi = casi.Concat(ProveConsegna()).Concat(ProveTimeout()).ToArray();
             int falliti = 0;
             foreach (var caso in casi)
             {

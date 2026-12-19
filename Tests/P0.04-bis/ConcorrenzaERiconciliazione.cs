@@ -28,6 +28,7 @@ namespace ETL.TariUtentiSepi.Tests
             {
                 SbloccaPubblicazione();
             }
+            VerificaRilascio();
 
             // La riconciliazione deve funzionare anche con la soglia opzionale disattivata.
             string originale = File.ReadAllText(Ini);
