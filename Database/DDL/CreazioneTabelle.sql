@@ -107,8 +107,16 @@ BEGIN TRY
       -- Superficie imponibile dell'unità immobiliare in metri quadrati
       superficie decimal(10,2) NULL,
 
+      -- Per NCF e superficie l'ETL converte gli zeri del CSV in NULL prima del caricamento.
+      -- I vincoli CHECK rifiutano i valori zero o negativi anche in caso di scrittura diretta.
+
+      -- Il numero di componenti familiari può essere NULL. Se indicato, deve essere almeno 1.
       CONSTRAINT ck_UTENTI_ncf CHECK (ncf IS NULL OR ncf > 0),
+
+      -- La superficie imponibile può essere NULL. Il valore minimo ammesso è 0,01 metri quadrati.
       CONSTRAINT ck_UTENTI_superficie CHECK (superficie IS NULL OR superficie > 0),
+
+      -- La data di fine occupazione può essere NULL. Se presente, deve essere uguale o successiva alla data di inizio.
       CONSTRAINT ck_UTENTI_date_occupazione CHECK (
           data_fine_occupazione IS NULL OR data_fine_occupazione >= data_inizio_occupazione
       ),
