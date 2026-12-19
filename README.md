@@ -200,10 +200,12 @@ Il parser valida l'intero lotto prima della transazione e passa a `SqlBulkCopy` 
 
 | Campo CSV | Regola | Esempio |
 |---|---|---|
-| Data inizio occupazione | Data di calendario obbligatoria nel formato esatto `gg/MM/aaaa` | `29/02/2024` |
-| Data fine occupazione | Stesso formato, uguale o successiva all'inizio. Campo vuoto ammesso | `01/03/2024` |
+| Data inizio occupazione | Data di calendario obbligatoria nel formato esatto `gg-MM-aaaa` | `29-02-2024` |
+| Data fine occupazione | Stesso formato, uguale o successiva all'inizio. Campo vuoto ammesso | `01-03-2024` |
 | NCF | Intero fino a 32 767 | `0003` → `3` |
 | Superficie | Fino a otto cifre intere e due decimali, con virgola decimale | `1.234,56` → `1234.56` |
+
+**[P1.01-bis](ROADMAP.md#p101-bis--formato-delle-date-di-occupazione).** Nei CSV SEPi le date valorizzate richiedono due cifre per giorno e mese, quattro per l'anno e il trattino come separatore. Barre, separatori misti e spazi esterni bloccano l'intero lotto con codice `1` prima di qualsiasi scrittura. Il formato della data del lotto (`yyyyMMdd`) e il tipo SQL `date` restano invariati. La [migrazione P0.09-bis](Database/README.md#79-aggiornamento-p009-bis) continua a leggere le date testuali già archiviate in formato `gg/MM/aaaa`.
 
 Nei campi numerici gli spazi esterni vengono rimossi. Il punto facoltativo separa gruppi di tre cifre. I campi vuoti e gli zeri, inclusi `0000` e `0,00`, diventano `NULL` per entrambi i numeri. La superficie `0,50` vale mezzo metro quadrato. Una data finale vuota diventa `NULL`.
 
@@ -508,7 +510,7 @@ La compilazione automatica non esegue il processo ETL e non accede al database. 
 
 Il workflow dedicato [Integration Tests – SQL Server 2022](.github/workflows/integration-sql2022.yml) si avvia manualmente da **Actions → Integration Tests – SQL Server 2022 → Run workflow**. Compila l'ETL in Release, installa SQL Server 2022 Express su Windows e applica il DDL del repository a un database temporaneo con compatibilità 160.
 
-Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05, 9 scenari P0.05-bis, 8 scenari P0.06, 2 scenari P0.07, 15 scenari P0.08, 17 scenari P0.09, 13 scenari P0.09-bis e 15 scenari P1.01. Il workflow li esegue con `-a` e `-a -p`, per un totale di 202 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
+Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05, 9 scenari P0.05-bis, 8 scenari P0.06, 2 scenari P0.07, 15 scenari P0.08, 17 scenari P0.09, 13 scenari P0.09-bis, 15 scenari P1.01 e 4 scenari P1.01-bis. Il workflow li esegue con `-a` e `-a -p`, per un totale di 210 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
 
 ### 11.4 Distribuzione
 
@@ -792,7 +794,7 @@ Use synthetic or properly anonymized data for development, testing, and demonstr
 
 **Fase 1 chiusa** con [`v1.1.0-alpha.6`](https://github.com/andreasbrana/ETL.TariUtentiSepi/releases/tag/v1.1.0-alpha.6). Le [conferme successive al verbale](ROADMAP.md#punto-di-partenza) completano le verifiche operative di P0.
 
-La [Fase 2](ROADMAP.md) è in corso. Il primo intervento è [P1.01 – Gestione dei timeout e prevenzione dei blocchi indefiniti](ROADMAP.md#p101--gestione-dei-timeout-e-prevenzione-dei-blocchi-indefiniti).
+La [Fase 2](ROADMAP.md) è in corso. La [PR #16](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/16) ha integrato i timeout di P1.01. [P1.01-bis](ROADMAP.md#p101-bis--formato-delle-date-di-occupazione) allinea le date di occupazione al formato dei CSV SEPi.
 
 | Componente | Stato |
 |---|---|
@@ -804,13 +806,13 @@ La [Fase 2](ROADMAP.md) è in corso. Il primo intervento è [P1.01 – Gestione 
 | Acquisizione del CSV e validazione del tracciato | Controlli strutturali e protezione dai flussi senza record implementati (P0.03); parser adeguato allo snapshot esaminato (P0.03-bis); tracciato da formalizzare con SEPi |
 | Integrità del file sorgente | Manifest con verifica del lotto, dimensione, SHA-256 e conteggio. Modalità transitoria esplicita per il solo CSV (P0.08, §12.3) |
 | Migrazione di `UTENTI` | [Aggiornamento a tabella vuota](Database/README.md#78-aggiornamento-p009) e [conversione dello snapshot esistente](Database/README.md#79-aggiornamento-p009-bis) |
-| Elaborazione dei record | Conversione e controllo di NCF, superficie e date di occupazione (P0.09, §6.2) |
+| Elaborazione dei record | Conversione e controllo di NCF, superficie e date di occupazione (P0.09 e P1.01-bis, §6.2) |
 | Caricamento e gestione delle transazioni | Blocco esclusivo, verifica del lotto e rollback (P0.05, §6.3) |
 | Registrazione degli aggiornamenti | Riconciliazione di CSV, tabella e registro prima del commit (P0.05) |
 | Errore durante il commit | Verifica del tentativo su una nuova sessione SQL, senza nuovo caricamento (P0.05-bis) |
 | Logging applicativo e codici di uscita | Esito e codici di uscita (§13.3), identificativo comune al registro SQL, durata, conteggi e categoria degli errori (P0.07, §15.4) |
 | Test automatici | [Parser e cardinalità](Tests/P0.03/) e [propagazione degli esiti](Tests/P0.04/) |
-| Collaudo di integrazione | [P0.04-bis, P0.05, P0.05-bis, P0.06, P0.07, P0.08, P0.09 e P0.09-bis](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
+| Collaudo di integrazione | [210 prove di integrazione](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
 | Collaudo funzionale nell’ambiente operativo | Concluso con successo per la Fase 1 |
 
 ## 18. Technical documentation

@@ -75,8 +75,8 @@ namespace ETL.TariUtentiSepi.Tests
             void RifiutaSecondaRiga(string caso, string originale, string sostituto, string colonna) =>
                 VerificaInvarianza(caso, "20261203", csv.Replace(originale, sostituto), colonna, riepilogo: esito);
 
-            RifiutaSecondaRiga("Data iniziale assente", "29/02/2024;01/03/2024", ";01/03/2024", "'Data inizio occupazione'");
-            RifiutaSecondaRiga("Fine precedente all'inizio", "01/03/2024", "28/02/2024", "precedente a");
+            RifiutaSecondaRiga("Data iniziale assente", "29-02-2024;01-03-2024", ";01-03-2024", "'Data inizio occupazione'");
+            RifiutaSecondaRiga("Fine precedente all'inizio", "01-03-2024", "28-02-2024", "precedente a");
             RifiutaSecondaRiga("NCF fuori intervallo", ";0000;", ";32768;", "'NCF'");
             RifiutaSecondaRiga("Migliaia irregolari", ";0,00;", ";12.34,56;", "'Superficie'");
             RifiutaSecondaRiga("Superficie con arrotondamento", ";0,00;", ";0,005;", "'Superficie'");
@@ -85,6 +85,15 @@ namespace ETL.TariUtentiSepi.Tests
             RifiutaSecondaRiga("Fonte aggiornamento NCF oltre il limite dopo la normalizzazione",
                 "; 00DA  ANAGRAFE,00 ;", "; 00" + Riservato.PadRight(33, 'A') + ",00 ;",
                 "'Fonte aggiornamento NCF' supera la lunghezza massima 32");
+
+            // P1.01-bis. Rifiutare l'intero lotto senza modificare lo snapshot già pubblicato.
+            RifiutaSecondaRiga("Data iniziale con barre", "29-02-2024;01-03-2024", "29/02/2024;01-03-2024",
+                "'Data inizio occupazione' richiede una data valida gg-MM-aaaa");
+            RifiutaSecondaRiga("Data finale con barre", "01-03-2024", "01/03/2024",
+                "'Data fine occupazione' richiede una data valida gg-MM-aaaa");
+            RifiutaSecondaRiga("Data finale impossibile", "01-03-2024", "31-04-2024",
+                "'Data fine occupazione' richiede una data valida gg-MM-aaaa");
+            Carica("Rilancio del lotto con date gg-MM-aaaa", "20261203", "C", 4, 3);
         }
 
         private void VerificaVincoliUtenti()
