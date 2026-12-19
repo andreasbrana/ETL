@@ -16,7 +16,7 @@ namespace ETL.TariUtentiSepi.Tests
             "Tessera piattaforma;Codice via;Categoria;SubCategoria;Descrizione categoria;Foglio;Numero;" +
             "Subalterno;NCF;Fonte aggiornamento NCF;Superficie;\n";
 
-        internal static string Csv(string prefisso, int quanti)
+        internal static string Csv(string prefisso, int quanti, bool perMisura = false)
         {
             var testo = new StringBuilder(Intestazione);
             for (int i = 1; i <= quanti; i++)
@@ -24,6 +24,30 @@ namespace ETL.TariUtentiSepi.Tests
                 string[] campi = new string[30];
                 campi[0] = $"{prefisso}{i:D7}";
                 campi[1] = "Città ’Test’";
+                // Circa 220 byte per riga in Windows-1252 per le sole prove di volume.
+                if (perMisura)
+                {
+                    campi[2] = "NOME DI TEST";
+                    campi[3] = "CF_SINTETICO_001";
+                    campi[4] = "PIVA_TEST";
+                    campi[5] = "VIA DI TEST 100";
+                    campi[6] = "COMUNE DI PROVA";
+                    campi[7] = "12345";
+                    campi[8] = "XX";
+                    campi[9] = "UI000123";
+                    campi[10] = "VIA";
+                    campi[11] = "VIA SIMULATA X";
+                    campi[12] = "100";
+                    campi[13] = "A";
+                    campi[14] = "12345";
+                    campi[15] = "D";
+                    campi[18] = "TESSERA0001";
+                    campi[19] = "TEST0001";
+                    campi[20] = "VIA0001";
+                    campi[21] = "A1";
+                    campi[22] = "B2";
+                    campi[23] = "UTENZA SINTETICA";
+                }
                 campi[16] = "29/02/2024";
                 campi[17] = i == 1 ? "29/02/2024" : i == 2 ? "01/03/2024" : "";
                 if (i == 1)

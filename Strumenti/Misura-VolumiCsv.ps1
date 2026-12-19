@@ -3,6 +3,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Archivio,
+    [ValidateSet('.csv', '.txt')][string]$Estensione = '.csv',
     [ValidateSet('windows-1252', 'utf-8')][string]$Codifica = 'windows-1252'
 )
 
@@ -21,7 +22,7 @@ try {
     $conteggi = [Collections.Generic.List[long]]::new()
     $massimoByte = 0L
     foreach ($voce in $zip.Entries) {
-        if ($voce.Name -notlike '*.csv' -or $voce.Name -like '._*' -or $voce.FullName -like '__MACOSX/*') {
+        if ([IO.Path]::GetExtension($voce.Name) -ne $Estensione -or $voce.Name -like '._*' -or $voce.FullName -like '__MACOSX/*') {
             continue
         }
 
@@ -48,10 +49,10 @@ finally {
     if ($null -ne $zip) { $zip.Dispose() }
 }
 
-if ($conteggi.Count -eq 0) { throw 'Nessun CSV nello ZIP.' }
+if ($conteggi.Count -eq 0) { throw 'Nessun file con l''estensione selezionata nello ZIP.' }
 $statistiche = $conteggi | Measure-Object -Minimum -Average -Maximum
 [pscustomobject]@{
-    FileCsv = $conteggi.Count
+    File = $conteggi.Count
     RigheMinime = $statistiche.Minimum
     RigheMedie = [Math]::Round($statistiche.Average, 2)
     RigheMassime = $statistiche.Maximum
