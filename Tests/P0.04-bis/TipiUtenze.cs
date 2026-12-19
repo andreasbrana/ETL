@@ -7,7 +7,7 @@ namespace ETL.TariUtentiSepi.Tests
 {
     internal sealed partial class Program
     {
-        private void VerificaP009()
+        private void PreparaSchemaAlpha4()
         {
             // Ricrea le quattro colonne di alpha.4 solo in questo database effimero.
             _db.Esegue(@"ALTER TABLE tari_utenti_sepi.UTENTI DROP CONSTRAINT
@@ -16,6 +16,11 @@ namespace ETL.TariUtentiSepi.Tests
                 ALTER TABLE tari_utenti_sepi.UTENTI ALTER COLUMN superficie nvarchar(16) NULL;
                 ALTER TABLE tari_utenti_sepi.UTENTI ALTER COLUMN data_inizio_occupazione nvarchar(16) NULL;
                 ALTER TABLE tari_utenti_sepi.UTENTI ALTER COLUMN data_fine_occupazione nvarchar(10) NULL;");
+        }
+
+        private void VerificaP009()
+        {
+            PreparaSchemaAlpha4();
             _db.Esegue(@"INSERT INTO tari_utenti_sepi.UTENTI (codice_soggetto, superficie) VALUES ('STORICO', N',50');
                 INSERT INTO tari_utenti_sepi.UTENTI_AGGIORNAMENTI (aggiornamento, cardinalita) VALUES ('20261201', 1);");
             string utenti = _db.Utenti(), registro = _db.Registro();

@@ -1,4 +1,5 @@
 using System;
+using System.Data;
 using System.Data.SqlClient;
 using System.IO;
 using System.Security.Cryptography;
@@ -99,13 +100,25 @@ namespace ETL.TariUtentiSepi.Tests
             return comando.ExecuteScalar();
         }
 
-        // La SELECT esterna evita che FOR JSON restituisca più frammenti.
-        public string Utenti() => (string)Valore(@"SELECT (
-            SELECT * FROM tari_utenti_sepi.UTENTI ORDER BY id FOR JSON PATH, INCLUDE_NULL_VALUES)");
+        public DataRow Riepilogo(string sql)
+        {
+            using var comando = new SqlCommand(sql, _connessione);
+            using var lettore = comando.ExecuteReader();
+            var tabella = new DataTable();
+            tabella.Load(lettore);
+            if (!lettore.IsClosed || tabella.Rows.Count != 1)
+                throw new InvalidOperationException("Atteso un solo risultato con una riga di riepilogo.");
+            return tabella.Rows[0];
+        }
 
-        public string Registro() => (string)Valore(@"SELECT (
+        // La SELECT esterna evita che FOR JSON restituisca più frammenti.
+        // Con una tabella vuota la sottoquery può produrre SQL NULL.
+        public string Utenti() => (string)Valore(@"SELECT ISNULL((
+            SELECT * FROM tari_utenti_sepi.UTENTI ORDER BY id FOR JSON PATH, INCLUDE_NULL_VALUES), N'[]')");
+
+        public string Registro() => (string)Valore(@"SELECT ISNULL((
             SELECT * FROM tari_utenti_sepi.UTENTI_AGGIORNAMENTI
-            ORDER BY aggiornamento FOR JSON PATH, INCLUDE_NULL_VALUES)");
+            ORDER BY aggiornamento FOR JSON PATH, INCLUDE_NULL_VALUES), N'[]')");
 
         public void VerificaCaricamento(string lotto, string prefisso, int quanti, int lotti)
         {

@@ -31,7 +31,8 @@ Database/
 │   └── CreazioneStoredProcedure.sql
 ├── Migrazioni/
 │   ├── P0.05-bis.sql
-│   └── P0.09.sql
+│   ├── P0.09.sql
+│   └── P0.09-bis.sql
 └── README.md
 ```
 
@@ -44,6 +45,7 @@ La cartella `DDL` (Data Definition Language) contiene gli script per la definizi
 | [CreazioneStoredProcedure.sql](DDL/CreazioneStoredProcedure.sql) | Crea o aggiorna la procedura di preparazione e configura il ruolo ETL. |
 | [P0.05-bis.sql](Migrazioni/P0.05-bis.sql) | Aggiunge l'identificativo del tentativo ai database esistenti. |
 | [P0.09.sql](Migrazioni/P0.09.sql) | Aggiorna tipi e vincoli di `UTENTI` solo a tabella vuota. |
+| [P0.09-bis.sql](Migrazioni/P0.09-bis.sql) | Analizza lo snapshot testuale e, su richiesta, converte le quattro colonne con `UTENTI` popolata. |
 
 ## 4. Modello dei dati
 
@@ -161,10 +163,13 @@ L'atomicità riguarda il singolo script. Se la creazione delle tabelle fallisce,
 | `51001` | Colonna `id_esecuzione` incompatibile con P0.05-bis. |
 | `51002` | Presenza di oggetti rilevati dai controlli di prima installazione. |
 | `51003` | Transazione di caricamento mancante o non confermabile. |
-| `51004` | Blocco esclusivo della transazione mancante. |
+| `51004` | Blocco applicativo della transazione mancante o non disponibile. |
 | `51005` | Nome del ruolo di esecuzione già assegnato a un altro tipo di principal. |
-| `51006` | Aggiornamento P0.09 bloccato perché `UTENTI` contiene righe. |
-| `51007` | Tipi o vincoli incompatibili con P0.09. |
+| `51006` | Percorso errato per il numero di righe di `UTENTI`. P0.09 richiede la tabella vuota e P0.09-bis converte solo una tabella popolata. |
+| `51007` | Schema incompatibile, già convertito nel caso di P0.09-bis, o trigger DML attivi durante la conversione. |
+| `51008` | Ultimo caricamento assente, senza cardinalità o con un conteggio diverso da `UTENTI`. |
+| `51009` | Almeno una riga storica incompatibile. Consultare il riepilogo in modalità diagnostica. |
+| `51010` | Conteggio, ID o valori non riconciliati durante la migrazione. |
 
 Gli errori nativi di SQL Server mantengono il proprio codice identificativo.
 
@@ -222,7 +227,7 @@ SELECT DB_NAME() AS database_corrente, COUNT_BIG(*) AS righe
 FROM tari_utenti_sepi.UTENTI;
 ```
 
-**Se sono presenti righe, fermarsi.** La gestione dello snapshot esistente richiede un intervento separato. Non svuotare la tabella per aggirare il controllo. Il registro conserva l'identità dei lotti elaborati e il rilancio di un lotto già registrato non ripopola la tabella.
+**Se sono presenti righe, passare al [§7.9](#79-aggiornamento-p009-bis).** Non svuotare la tabella per aggirare il controllo. Il registro conserva l'identità dei lotti elaborati e il rilancio di un lotto già registrato non ripopola la tabella.
 
 Con tabella vuota, eseguire [P0.09.sql](Migrazioni/P0.09.sql) con un account abilitato alla modifica del DDL. Nella stessa transazione lo script ripete il controllo con blocco esclusivo, modifica i quattro tipi, aggiunge i tre vincoli e aggiorna le descrizioni. Non cambia `UTENTI_AGGIORNAMENTI`. Lo script è ripetibile finché `UTENTI` rimane vuota. In caso di errore esegue il rollback.
 
@@ -241,6 +246,36 @@ WHERE parent_object_id = OBJECT_ID(N'tari_utenti_sepi.UTENTI')
 ```
 
 Riavviare solo il binario aggiornato. Per i nuovi lotti l'ETL verifica i tipi e la nullabilità prima di invocare `PreparaCaricamento`. In caso di schema incompatibile restituisce codice `1` e mantiene entrambe le tabelle invariate.
+
+### 7.9 Aggiornamento P0.09-bis
+
+Usare [P0.09-bis.sql](Migrazioni/P0.09-bis.sql) per `UTENTI` popolata con le colonne testuali di `v1.1.0-alpha.4`. La procedura conserva la tabella, gli ID, le altre colonne e tutte le registrazioni dei lotti. Non rilegge il CSV e non può ricostruire la grafia che il vecchio parser aveva già eliminato.
+
+#### Preparazione e diagnosi
+
+1. Sospendere le esecuzioni manuali e pianificate. Verificare istanza e database in SSMS, predisporre un backup protetto e collaudare la procedura su una copia ripristinata. Stimare tempi, spazio per il log transazionale e `tempdb` sui volumi effettivi.
+2. In una sessione dedicata, senza transazioni aperte o implicite, eseguire **l'intero script** lasciando `DECLARE @applica bit = 0;`. Per la diagnosi bastano i permessi di lettura sulle due tabelle. Lo script usa il blocco applicativo dell'ETL e mantiene i blocchi di lettura durante il confronto.
+3. Controllare l'unica riga di riepilogo. La diagnosi non scrive nelle tabelle applicative. Non restituisce valori originali o identificativi.
+
+| Campo | Interpretazione |
+|---|---|
+| `applicata` | `0` per la diagnosi, `1` dopo la conferma della conversione. |
+| `righe`, `righe_ultimo_caricamento` | Numero di utenti e cardinalità dell'ultimo caricamento ordinato per `data_ora DESC, aggiornamento DESC`, come nel controllo ETL. |
+| `riscontro_registro` | Solo `coincidente` permette la conversione. Con `registro_vuoto`, `cardinalita_assente` o `discordante` verificare lo storico dei caricamenti. La parità dei conteggi da sola non certifica il contenuto. |
+| `righe_incompatibili` | Deve essere zero. Una riga con più errori conta una volta. I conteggi per campo aiutano a individuare la causa. |
+| `superficie_senza_intero` | Casi recuperabili con virgola seguita da una o due cifre, inclusi gli zeri. Il conteggio è separato da `superficie_zero`. |
+
+Si applicano le [regole P0.09](../README.md#p009--ncf-superficie-e-date-di-occupazione). Numeri vuoti o pari a zero diventano `NULL`. NCF positivo deve essere intero. La superficie ammette il punto per gruppi di tre cifre e la virgola con una o due cifre decimali. **Solo per la superficie storica**, `,5` e `,50` valgono `0,50` perché il parser precedente eliminava gli zeri iniziali. `,0` e `,00` diventano `NULL`. `,501` blocca la conversione. Per i nuovi CSV rimane obbligatoria la parte intera.
+
+Le date richiedono il formato esatto `gg/MM/aaaa`. L'inizio è obbligatorio. La fine può essere assente, coincidente o successiva. Non sono previste date sostitutive, correzioni automatiche di dati incompatibili o esclusioni di righe. In caso di anomalie, confrontare con la fonte in ambiente autorizzato e ripetere la diagnosi dopo la verifica.
+
+#### Conversione e ripristino
+
+1. Verificare che `righe > 0`, `righe_incompatibili = 0` e `riscontro_registro = coincidente`. Verificare le dipendenze personalizzate. Lo script blocca la scrittura in presenza di trigger DML attivi su `UTENTI`.
+2. Con un account DBA autorizzato, in una copia dello script cambiare solo la dichiarazione in `DECLARE @applica bit = 1;`. Eseguire il batch completo. Mantenere invariati i privilegi del servizio ETL.
+3. Lo script ripete i controlli sotto blocco esclusivo, aggiorna i quattro valori per ID, applica tipi, vincoli e descrizioni e confronta le righe con i valori attesi prima del commit. Se fallisce, annulla la transazione. Non forzare l'aggiornamento svuotando le tabelle o alterando il registro.
+4. Verificare `applicata = 1`, i conteggi e le [query del §7.8](#78-aggiornamento-p009). Riavviare solo il binario compatibile con P0.09. Un lotto già registrato rimane acquisito. Il primo nuovo lotto segue la normale procedura di sostituzione dello snapshot.
+5. Se manca la risposta durante il commit, verificare schema, vincoli e conteggi in una nuova sessione prima di ogni tentativo. Lo script rifiuta una seconda conversione. Per tornare allo schema testuale dopo il commit serve il backup precedente e il binario corrispondente. Valutare con il DBA eventuali caricamenti successivi prima del ripristino.
 
 ## 8. Verifica dell'installazione
 
