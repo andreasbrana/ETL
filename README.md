@@ -391,7 +391,8 @@ ETL.TariUtentiSepi/
 │   │   └── CreazioneStoredProcedure.sql
 │   ├── Migrazioni/
 │   │   ├── P0.05-bis.sql
-│   │   └── P0.09.sql
+│   │   ├── P0.09.sql
+│   │   └── P0.09-bis.sql
 │   └── README.md
 ├── ETL.TariUtentiSepi/
 │   ├── Properties/
@@ -413,6 +414,7 @@ ETL.TariUtentiSepi/
 |---|---|
 | [Database](Database/) | Script SQL e documentazione del database |
 | [Database/DDL](Database/DDL/) | Definizione degli oggetti del database |
+| [Database/Migrazioni](Database/Migrazioni/) | Aggiornamenti del registro e degli schemi esistenti di `UTENTI` |
 | [ETL.TariUtentiSepi](ETL.TariUtentiSepi/) | Codice sorgente dell'applicazione |
 | [Program.cs](ETL.TariUtentiSepi/Program.cs) | Punto di ingresso dell'applicazione |
 | [app.config](ETL.TariUtentiSepi/app.config) | Configurazione dell'applicazione |
@@ -463,7 +465,14 @@ Per la prima installazione, selezionare il database di destinazione in SSMS e se
 | 2 | [CreazioneTabelle.sql](Database/DDL/CreazioneTabelle.sql) |
 | 3 | [CreazioneStoredProcedure.sql](Database/DDL/CreazioneStoredProcedure.sql) — installa la procedura di preparazione e il ruolo ETL |
 
-Per aggiornare un database esistente fermare l'ETL. Se le quattro colonne sono ancora testuali, la [migrazione P0.09](Database/Migrazioni/P0.09.sql) richiede **`UTENTI` vuota**. Se la tabella contiene righe, sospendere l'aggiornamento e gestire separatamente lo snapshot. Lo script conserva il registro e non cancella dati. Consultare le [istruzioni di aggiornamento](Database/README.md#78-aggiornamento-p009).
+Per aggiornare le quattro colonne ancora testuali di `v1.1.0-alpha.4`, fermare l'ETL e scegliere **un solo percorso**. Entrambi conservano `UTENTI_AGGIORNAMENTI`.
+
+| Stato di `UTENTI` | Procedura |
+|---|---|
+| Vuota | [P0.09](Database/README.md#78-aggiornamento-p009) aggiorna solo lo schema. |
+| Popolata | [P0.09-bis](Database/README.md#79-aggiornamento-p009-bis) parte in sola diagnosi. La conversione esplicita conserva gli ID e le altre colonne. Una sola riga incompatibile blocca l'intera migrazione. |
+
+Non svuotare la tabella per cambiare percorso. Un lotto già registrato non ripopola lo snapshot. Se le quattro colonne sono già tipizzate, verificare lo schema e usare il binario aggiornato.
 
 Per le installazioni antecedenti a P0.05-bis applicare anche la [migrazione del registro](Database/Migrazioni/P0.05-bis.sql) se manca `id_esecuzione`. Per P0.06 eseguire il terzo script, seguire le [istruzioni sui privilegi](Database/README.md#77-privilegi-di-esecuzione-p006) e aggiornare la sezione `[DATABASE]` dell'INI (§12). Le nuove installazioni includono già tutte le modifiche.
 
@@ -491,7 +500,7 @@ La compilazione automatica non esegue il processo ETL e non accede al database. 
 
 Il workflow dedicato [Integration Tests – SQL Server 2022](.github/workflows/integration-sql2022.yml) si avvia manualmente da **Actions → Integration Tests – SQL Server 2022 → Run workflow**. Compila l'ETL in Release, installa SQL Server 2022 Express su Windows e applica il DDL del repository a un database temporaneo con compatibilità 160.
 
-Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05, 9 scenari P0.05-bis, 8 scenari P0.06, 2 scenari P0.07, 15 scenari P0.08 e 17 scenari P0.09. Il workflow li esegue con `-a` e `-a -p`, per un totale di 146 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
+Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05, 9 scenari P0.05-bis, 8 scenari P0.06, 2 scenari P0.07, 15 scenari P0.08, 17 scenari P0.09 e 13 scenari P0.09-bis. Il workflow li esegue con `-a` e `-a -p`, per un totale di 172 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
 
 ### 11.4 Distribuzione
 
@@ -748,13 +757,14 @@ Use synthetic or properly anonymized data for development, testing, and demonstr
 | Configurazione operativa | Lettura INI disponibile; codifica e separatore terminale obbligatori (P0.03-bis); controllo percentuale della cardinalità configurabile |
 | Acquisizione del CSV e validazione del tracciato | Controlli strutturali e protezione dai flussi senza record implementati (P0.03); parser adeguato allo snapshot esaminato (P0.03-bis); tracciato da formalizzare con SEPi |
 | Integrità del file sorgente | Manifest con verifica del lotto, dimensione, SHA-256 e conteggio. Modalità transitoria esplicita per il solo CSV (P0.08, §12.3) |
+| Migrazione di `UTENTI` | [Aggiornamento a tabella vuota](Database/README.md#78-aggiornamento-p009) e [conversione dello snapshot esistente](Database/README.md#79-aggiornamento-p009-bis) |
 | Elaborazione dei record | Conversione e controllo di NCF, superficie e date di occupazione (P0.09, §6.2) |
 | Caricamento e gestione delle transazioni | Blocco esclusivo, verifica del lotto e rollback (P0.05, §6.3) |
 | Registrazione degli aggiornamenti | Riconciliazione di CSV, tabella e registro prima del commit (P0.05) |
 | Errore durante il commit | Verifica del tentativo su una nuova sessione SQL, senza nuovo caricamento (P0.05-bis) |
 | Logging applicativo e codici di uscita | Esito e codici di uscita (§13.3), identificativo comune al registro SQL, durata, conteggi e categoria degli errori (P0.07, §15.4) |
 | Test automatici | [Parser e cardinalità](Tests/P0.03/) e [propagazione degli esiti](Tests/P0.04/) |
-| Collaudo di integrazione | [P0.04-bis, P0.05, P0.05-bis, P0.06, P0.07, P0.08 e P0.09](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
+| Collaudo di integrazione | [P0.04-bis, P0.05, P0.05-bis, P0.06, P0.07, P0.08, P0.09 e P0.09-bis](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
 | Collaudo funzionale nell’ambiente operativo | Da effettuare |
 
 ## 18. Technical documentation

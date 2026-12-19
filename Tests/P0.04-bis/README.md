@@ -1,6 +1,6 @@
 # P0.04-bis – Collaudo di integrazione automatizzato su SQL Server 2022
 
-**Fase 1 · Prerequisito P0.04 · Estensioni P0.05, P0.05-bis, P0.06, P0.07, P0.08 e P0.09**
+**Fase 1 · Prerequisito P0.04 · Estensioni P0.05, P0.05-bis, P0.06, P0.07, P0.08, P0.09 e P0.09-bis**
 
 Il collaudo esegue il binario Release di `ETL.TariUtentiSepi` con il parser e le transazioni reali. Confronta il codice restituito a Windows, la diagnostica e i dati persistiti. Ogni prova negativa verifica la causa prevista e lo stato delle tabelle, inclusi i casi in cui il server ha già confermato la transazione.
 
@@ -18,7 +18,7 @@ Il [workflow](../../.github/workflows/integration-sql2022.yml) è separato dalla
 
 ## Criteri di accettazione
 
-I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis, gli 8 di P0.06, i 2 di P0.07, i 15 di P0.08 e i 17 di P0.09 si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **146 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
+I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis, gli 8 di P0.06, i 2 di P0.07, i 15 di P0.08, i 17 di P0.09 e i 13 di P0.09-bis si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **172 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
 
 | Prova | Codice ETL | Riscontro SQL |
 |---|---:|---|
@@ -150,6 +150,20 @@ Nelle prove di caricamento la suite rilegge i tre identificativi da SQL Server e
 Per la fonte NCF si controllano la presenza di `NULL` con NCF positivo, la conservazione della descrizione con NCF nullo, gli spazi interni multipli, la conversione in `NULL` dei valori di soli zeri e il caricamento al limite di 32 unità UTF-16.
 
 Solo la preparazione del collaudo rimuove la riga sintetica prima delle prove a tabella vuota.
+
+## P0.09-bis – Migrazione con UTENTI popolata
+
+Le [13 prove](MigrazioneUtenze.cs) usano un database effimero distinto. Il collaudo legge [lo stesso script del DBA](../../Database/Migrazioni/P0.09-bis.sql) e cambia il valore di `@applica` in memoria solo per la modalità di conversione.
+
+| Prove | Risultato atteso |
+|---|---|
+| Schema già tipizzato o inatteso, tabella vuota | La conversione si ferma prima della scrittura. |
+| Lettura con soli permessi `SELECT`, registro senza cardinalità o discordante, più errori sulla stessa riga, due lotti con lo stesso orario | Un solo riepilogo aggregato, conteggio per riga e per campo, blocco delle conversioni incompatibili. |
+| Una superficie con tre decimali dopo una diagnosi favorevole | Nessun arrotondamento e nessuna modifica alle altre righe. |
+| Blocco ETL detenuto da un'altra sessione e trigger DML attivo | Rifiuto della conversione senza disabilitare protezioni. |
+| Errore forzato da un trigger DDL dopo due cambi di tipo | Rollback dello schema e dei valori, registro invariato, nessuna transazione aperta. |
+| Conversione di 14 righe con ID non contigui, seguita da un secondo tentativo | Riscontro dei quattro valori per ID, inclusi `,5` e `,50`, confronto delle altre colonne e di tutto il registro. Rifiuto della seconda conversione. |
+| Rilancio dell'ultimo lotto e arrivo di un nuovo CSV | Il primo lascia lo snapshot intatto. Il secondo aggiorna gli utenti e aggiunge esattamente una registrazione. |
 
 ## Isolamento
 

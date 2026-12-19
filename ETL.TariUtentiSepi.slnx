@@ -7,6 +7,11 @@
     <File Path="Database/DDL/CreazioneStoredProcedure.sql" />
     <File Path="Database/DDL/CreazioneTabelle.sql" />
   </Folder>
+  <Folder Name="/Database/Migrazioni/">
+    <File Path="Database/Migrazioni/P0.05-bis.sql" />
+    <File Path="Database/Migrazioni/P0.09.sql" />
+    <File Path="Database/Migrazioni/P0.09-bis.sql" />
+  </Folder>
   <Folder Name="/Solution Items/">
     <File Path=".gitattributes" />
     <File Path=".gitignore" />
