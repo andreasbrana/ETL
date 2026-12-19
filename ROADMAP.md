@@ -1,6 +1,6 @@
 # Fase 2 · Consolidamento dell’affidabilità
 
-**Fase in corso.** Il primo intervento è [P1.01](#p101--gestione-dei-timeout-e-prevenzione-dei-blocchi-indefiniti).
+**Fase in corso.** P1.01 è stato integrato con la [PR #16](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/16). [P1.01-bis](#p101-bis--formato-delle-date-di-occupazione) precede P1.02.
 
 L’obiettivo è proteggere l’ultimo snapshot valido in caso di rallentamenti, errori o esecuzioni concorrenti. Lo scheduler continua a ricevere `0` per il successo e `1` per il fallimento. In caso di errore il log deve consentire all’operatore di distinguere un rollback riuscito, una pubblicazione già confermata e un esito incerto.
 
@@ -15,13 +15,14 @@ La Fase 1 è chiusa con [`v1.1.0-alpha.6`](https://github.com/andreasbrana/ETL.T
 | Ordine | Intervento | Risultato da verificare |
 |---|---|---|
 | [P1.01](#p101--gestione-dei-timeout-e-prevenzione-dei-blocchi-indefiniti) | Gestione dei timeout e prevenzione dei blocchi indefiniti | L’ETL esce autonomamente se la preparazione o la copia massiva supera il tempo previsto. |
+| [P1.01-bis](#p101-bis--formato-delle-date-di-occupazione) | Formato delle date di occupazione | L’ETL accetta solo date di occupazione in formato `gg-MM-aaaa` nei CSV SEPi. |
 | [P1.02](#p102--gestione-delle-eccezioni-e-indicazioni-per-il-recupero) | Gestione delle eccezioni e indicazioni per il recupero | L’operatore distingue quando riprovare, quando correggere la causa e quando verificare il commit. |
 | [P1.03](#p103--validazione-del-csv-e-consegna-sepi) | Validazione del CSV e consegna SEPi | Il tracciato e le due modalità di consegna hanno criteri di accettazione riproducibili. |
 | [P1.04](#p104--concorrenza-e-ripresa-dopo-uninterruzione) | Concorrenza e ripresa dopo un’interruzione | Una seconda esecuzione può ripartire senza duplicare il lotto o sovrascrivere dati più recenti. |
 | [P1.05](#p105--credenziali-e-privilegi-sql-server) | Credenziali e privilegi SQL Server | Il rinnovo delle credenziali è verificabile con l’identità di servizio e i soli privilegi previsti. |
 | [P1.06](#p106--collaudo-integrato-e-chiusura-di-p1) | Collaudo integrato e chiusura di P1 | Una versione candidata supera le regressioni e le prove operative della Fase 2. |
 
-Ogni intervento estende le protezioni di P0 con prove mirate nella stessa PR. P1.02 utilizza gli esiti definiti in P1.01. P1.04 li verifica con più sessioni SQL. P1.06 riunisce i risultati dei cinque interventi precedenti.
+Ogni intervento estende le protezioni di P0 con prove mirate nella stessa PR. P1.02 utilizza gli esiti definiti in P1.01. P1.04 li verifica con più sessioni SQL. P1.06 riunisce i risultati degli interventi precedenti.
 
 ## P1.01 – Gestione dei timeout e prevenzione dei blocchi indefiniti
 
@@ -64,6 +65,14 @@ Eseguire le prove di processo in modalità manuale (`-a`) e pianificata (`-a -p`
 
 **Criterio di chiusura di P1.01.** Le prove devono identificare il limite scaduto, verificare l’uscita autonoma entro il margine di prova documentato e dimostrare l’integrità dello snapshot. Se il collaudo deve terminare forzatamente l’ETL, la prova fallisce.
 
+## P1.01-bis – Formato delle date di occupazione
+
+I flussi SEPi esaminati usano il trattino per le date di occupazione. Il parser di P0.09 richiedeva la barra e respingeva questi lotti prima del caricamento.
+
+Applicare il formato esatto `gg-MM-aaaa` a entrambe le [date nel CSV](README.md#p009--ncf-superficie-e-date-di-occupazione). Mantenere l’inizio obbligatorio e la fine facoltativa, uguale o successiva all’inizio. Lasciare invariati i tipi SQL e la [migrazione delle date testuali già archiviate](Database/README.md#79-aggiornamento-p009-bis).
+
+**Criterio di chiusura di P1.01-bis.** Verificare [formato e calendario](Tests/P0.03/) e provare su [SQL Server 2022](Tests/P0.04-bis/) entrambe le modalità di caricamento. Una data errata anche dopo una riga valida deve produrre codice `1` e lasciare invariati snapshot e registro. Il rilancio dello stesso lotto corretto deve riuscire.
+
 ## P1.02 – Gestione delle eccezioni e indicazioni per il recupero
 
 Estendere la [classificazione degli errori](ETL.TariUtentiSepi/Classi/Esecuzione.cs) ai guasti concatenati. Una causa secondaria, come un errore nel rilascio della connessione, deve lasciare riconoscibili l’errore iniziale e l’eventuale pubblicazione già confermata.
@@ -72,7 +81,7 @@ Estendere la [classificazione degli errori](ETL.TariUtentiSepi/Classi/Esecuzione
 
 ## P1.03 – Validazione del CSV e consegna SEPi
 
-Confrontare le specifiche disponibili con il [tracciato osservato](README.md#62-transform--elaborazione-e-validazione). Distinguere le convenzioni confermate da SEPi da quelle ancora da concordare. Conservare le regole P0.09 per date, numeri, zeri iniziali e identificativi catastali. Ogni variazione richiede una decisione esplicita sul dato interessato.
+Confrontare le specifiche disponibili con il [tracciato osservato](README.md#62-transform--elaborazione-e-validazione). Distinguere le convenzioni confermate da SEPi da quelle ancora da concordare. Conservare le regole P0.09 per numeri, zeri iniziali e identificativi catastali e il formato delle date di P1.01-bis. Ogni variazione richiede una decisione esplicita sul dato interessato.
 
 **Accettazione.** Provare consegna parziale, cambio di codifica, colonne mancanti o aggiuntive, manifest tardivo e file troncato dopo una riga completa. Documentare quali anomalie intercetta ciascuna [modalità di consegna](README.md#123-consegna-del-csv-p008). In `solo_csv` un file stabile può essere incompleto. Verificare l’avviso di garanzie ridotte. Un manifest presente ma errato deve bloccare il lotto prima della scrittura.
 
@@ -92,7 +101,7 @@ Verificare il rinnovo delle credenziali SQL protette con DPAPI e l’esecuzione 
 
 Chiudere la fase su un unico commit candidato dopo aver raccolto le seguenti evidenze.
 
-- [ ] P1.01–P1.05 hanno PR integrate, criteri verificati e istruzioni operative aggiornate.
+- [ ] Gli interventi da P1.01 a P1.05, incluso P1.01-bis, hanno PR integrate, criteri verificati e istruzioni operative aggiornate.
 - [ ] La [build Windows](.github/workflows/build-net48.yml) e il [collaudo SQL Server 2022](.github/workflows/integration-sql2022.yml) superano le regressioni P0 e le nuove prove. Il verbale riporta commit, collegamenti alle esecuzioni ed esiti per modalità.
 - [ ] Il collaudo della versione candidata verifica i tempi su volumi rappresentativi, l’esecuzione con l’account del servizio e il recupero dopo un errore. Si conservano solo evidenze tecniche prive di dati personali.
 - [ ] Il verbale distingue anomalie risolte, eventuali limiti residui e decisione sulla versione da consolidare.

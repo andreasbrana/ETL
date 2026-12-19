@@ -265,9 +265,9 @@ Usare [P0.09-bis.sql](Migrazioni/P0.09-bis.sql) per `UTENTI` popolata con le col
 | `righe_incompatibili` | Deve essere zero. Una riga con più errori conta una volta. I conteggi per campo aiutano a individuare la causa. |
 | `superficie_senza_intero` | Casi recuperabili con virgola seguita da una o due cifre, inclusi gli zeri. Il conteggio è separato da `superficie_zero`. |
 
-Si applicano le [regole P0.09](../README.md#p009--ncf-superficie-e-date-di-occupazione). Numeri vuoti o pari a zero diventano `NULL`. NCF positivo deve essere intero. La superficie ammette il punto per gruppi di tre cifre e la virgola con una o due cifre decimali. **Solo per la superficie storica**, `,5` e `,50` valgono `0,50` perché il parser precedente eliminava gli zeri iniziali. `,0` e `,00` diventano `NULL`. `,501` blocca la conversione. Per i nuovi CSV rimane obbligatoria la parte intera.
+Per NCF e superficie si applicano le [regole P0.09](../README.md#p009--ncf-superficie-e-date-di-occupazione). Numeri vuoti o pari a zero diventano `NULL`. NCF positivo deve essere intero. La superficie ammette il punto per gruppi di tre cifre e la virgola con una o due cifre decimali. **Solo per la superficie storica**, `,5` e `,50` valgono `0,50` perché il parser precedente eliminava gli zeri iniziali. `,0` e `,00` diventano `NULL`. `,501` blocca la conversione. Per i nuovi CSV rimane obbligatoria la parte intera.
 
-Le date richiedono il formato esatto `gg/MM/aaaa`. L'inizio è obbligatorio. La fine può essere assente, coincidente o successiva. Non sono previste date sostitutive, correzioni automatiche di dati incompatibili o esclusioni di righe. In caso di anomalie, confrontare con la fonte in ambiente autorizzato e ripetere la diagnosi dopo la verifica.
+La migrazione P0.09-bis richiede il formato esatto `gg/MM/aaaa` per le date testuali già archiviate. Il formato `gg-MM-aaaa` introdotto da P1.01-bis riguarda solo i [CSV in ingresso](../README.md#p009--ncf-superficie-e-date-di-occupazione). L'inizio è obbligatorio. La fine può essere assente, coincidente o successiva. Non sono previste date sostitutive, correzioni automatiche di dati incompatibili o esclusioni di righe. In caso di anomalie, confrontare con la fonte in ambiente autorizzato e ripetere la diagnosi dopo la verifica.
 
 #### Conversione e ripristino
 

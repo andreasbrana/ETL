@@ -29,7 +29,7 @@ namespace ETL.TariUtentiSepi.Tests
             var campi = Enumerable.Repeat(string.Empty, Intestazione.Length).ToArray();
             campi[0] = "00000001";
             campi[2] = nome;
-            campi[16] = "29/02/2024";
+            campi[16] = "29-02-2024";
             return campi;
         }
 
@@ -124,11 +124,13 @@ namespace ETL.TariUtentiSepi.Tests
         {
             foreach (var (indice, testo, atteso) in new (int, string, object)[]
             {
-                (16, "01/02/2026", new DateTime(2026, 2, 1)),
-                (16, "29/02/2024", new DateTime(2024, 2, 29)),
+                (16, "01-02-2026", new DateTime(2026, 2, 1)),
+                (16, "29-02-2024", new DateTime(2024, 2, 29)),
+                (16, "31-12-2026", new DateTime(2026, 12, 31)),
                 (17, "", DBNull.Value),
-                (17, "29/02/2024", new DateTime(2024, 2, 29)),
-                (17, "01/03/2024", new DateTime(2024, 3, 1)),
+                (17, "  ", DBNull.Value),
+                (17, "29-02-2024", new DateTime(2024, 2, 29)),
+                (17, "01-03-2024", new DateTime(2024, 3, 1)),
                 (27, " 0003 ", (short)3),
                 (27, "32767", short.MaxValue),
                 (27, "32.767", short.MaxValue),
@@ -206,8 +208,11 @@ namespace ETL.TariUtentiSepi.Tests
             string[] oltreLimiteCatastale = { " 00AB1234567,00 ", "1234567\U0001F600" };
             foreach (var (indice, errati) in new[]
             {
-                (16, new[] { "", " ", "2026-01-31", "20260131", "1/02/2024", "29/02/2023", "31/04/2026", "01/02/2026 10:00" }),
-                (17, new[] { "28/02/2024", "01/03/24", "31/11/2024", "NULL" }),
+                (16, new[] { "", " ", "2026-01-31", "20260131", "1-02-2024", "29-02-2023", "31-04-2026",
+                    "01-02-2026 10:00", "29/02/2024", "29/02-2024", "29-02/2024", "29.02.2024",
+                    " 29-02-2024", "29-02-2024 ", "02-29-2024" }),
+                (17, new[] { "28-02-2024", "01-03-24", "31-11-2024", "NULL", "01/03/2024", "01-03/2024",
+                    "01/03-2024", "2024-03-01", "01-3-2024", "01-03-2024 ", "29-02-2025" }),
                 (24, oltreLimiteCatastale),
                 (25, oltreLimiteCatastale),
                 (26, oltreLimiteCatastale),

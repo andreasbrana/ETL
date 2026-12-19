@@ -14,7 +14,7 @@ Il risultato è riportato per ciascun test. L'exit code del programma di test è
 
 ## Casistiche del parser (P0.03-bis)
 
-Il programma comprende 192 test sintetici, inclusi quelli di regressione P0.03. Sono esercitati sia il percorso basato su `TextReader` sia la lettura da `Stream` con byte sintetici e le codifiche effettive:
+Il programma comprende 208 test sintetici, inclusi quelli di regressione P0.03. Sono esercitati sia il percorso basato su `TextReader` sia la lettura da `Stream` con byte sintetici e le codifiche effettive:
 
 - Tracciato con e senza separatore terminale; preservazione dell'ultimo campo informativo, anche se vuoto.
 - Terminatore mancante o in eccesso nell'intestazione e nei record; rifiuto dei flussi privi di record utili.
@@ -28,6 +28,10 @@ I test verificano anche i valori effettivamente conservati nella tabella in memo
 ## P0.09 – Numeri e date
 
 Le 58 prove aggiuntive verificano il tipo e il valore in memoria di NCF, superficie e date, gli zeri numerici e i campi facoltativi vuoti. Coprono l'anno bisestile, la parità e l'ordine delle date, il formato italiano, le migliaia, le frazioni di metro quadrato e i limiti SQL. Ogni caso negativo segue una riga valida e verifica riga e colonna nella diagnostica, contatori e blocco della scrittura.
+
+## P1.01-bis – Formato delle date di occupazione
+
+Le 16 prove aggiuntive verificano il formato esatto `gg-MM-aaaa` nel CSV e la fine facoltativa. Una data con barre, separatori misti o spazi esterni e una data di calendario impossibile invalidano il lotto anche dopo una riga valida.
 
 ## P0.09 – Identificativi catastali
 

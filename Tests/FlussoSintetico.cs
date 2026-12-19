@@ -48,8 +48,8 @@ namespace ETL.TariUtentiSepi.Tests
                     campi[22] = "B2";
                     campi[23] = "UTENZA SINTETICA";
                 }
-                campi[16] = "29/02/2024";
-                campi[17] = i == 1 ? "29/02/2024" : i == 2 ? "01/03/2024" : "";
+                campi[16] = "29-02-2024";
+                campi[17] = i == 1 ? "29-02-2024" : i == 2 ? "01-03-2024" : "";
                 if (i == 1)
                 {
                     campi[24] = " 0007,00 ";

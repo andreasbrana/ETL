@@ -302,9 +302,9 @@ namespace ETL.TariUtentiSepi.Classi
             {
                 if (campo == Fine && string.IsNullOrWhiteSpace(testo))
                     return DBNull.Value;
-                if (testo.Length != 10 || !DateTime.TryParseExact(testo, "dd/MM/yyyy",
+                if (testo.Length != 10 || !DateTime.TryParseExact(testo, "dd-MM-yyyy",
                     CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime data))
-                    throw new ErroreProcedura($"riga CSV {riga}: '{campo}' richiede una data valida gg/MM/aaaa");
+                    throw new ErroreProcedura($"riga CSV {riga}: '{campo}' richiede una data valida gg-MM-aaaa");
                 return data;
             }
 

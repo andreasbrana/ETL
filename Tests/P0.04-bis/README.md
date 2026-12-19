@@ -1,6 +1,6 @@
 # P0.04-bis – Collaudo di integrazione automatizzato su SQL Server 2022
 
-**Fase 1 · Prerequisito P0.04 · Estensioni P0.05, P0.05-bis, P0.06, P0.07, P0.08, P0.09, P0.09-bis e P1.01**
+**Fase 1 · Prerequisito P0.04 · Estensioni P0.05, P0.05-bis, P0.06, P0.07, P0.08, P0.09, P0.09-bis, P1.01 e P1.01-bis**
 
 Il collaudo esegue il binario Release di `ETL.TariUtentiSepi` con il parser e le transazioni reali. Confronta il codice restituito a Windows, la diagnostica e i dati persistiti. Ogni prova negativa verifica la causa prevista e lo stato delle tabelle, inclusi i casi in cui il server ha già confermato la transazione.
 
@@ -18,7 +18,7 @@ Il [workflow](../../.github/workflows/integration-sql2022.yml) è separato dalla
 
 ## Criteri di accettazione
 
-I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis, gli 8 di P0.06, i 2 di P0.07, i 15 di P0.08, i 17 di P0.09, i 13 di P0.09-bis e i 15 di P1.01 si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **202 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
+I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis, gli 8 di P0.06, i 2 di P0.07, i 15 di P0.08, i 17 di P0.09, i 13 di P0.09-bis, i 15 di P1.01 e i 4 di P1.01-bis si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **210 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
 
 | Prova | Codice ETL | Riscontro SQL |
 |---|---:|---|
@@ -192,6 +192,10 @@ Per ogni scadenza controllare operazione, limite, durata e GUID. La durata rilev
 | 100.000 | `-a -p` | 832 | 1646 | 3999 |
 
 I [limiti iniziali](../../README.md#124-timeout-sql-p101) di 60 e 120 s sono rispettivamente circa 57 e 72 volte i massimi osservati per preparazione e copia. Il margine maggiore per la copia tiene conto del trasferimento su rete e della variabilità dei dati e dei tempi di risposta del server. Le durate osservate possono variare anche a parità di righe. Per la taratura definitiva servono più lanci nella finestra notturna, con volumi e carico rappresentativi. La durata massima dello scheduler resta da confermare.
+
+## P1.01-bis – Formato delle date di occupazione
+
+Per ciascuna modalità, [quattro prove](TipiUtenze.cs) usano lo stesso identificativo di lotto. Le prime tre introducono sulla seconda riga, a turno, una data iniziale con barre, una data finale con barre e una fine impossibile (`31-04-2024`). Si verificano codice `1`, diagnostica del campo, contatori, snapshot e registro invariati. La quarta prova ripresenta il CSV corretto con date `gg-MM-aaaa` e verifica i dati pubblicati. Il collaudo della migrazione P0.09-bis conserva le date storiche con barre.
 
 ## Isolamento
 
