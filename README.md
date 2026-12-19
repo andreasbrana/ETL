@@ -207,7 +207,7 @@ Il parser valida l'intero lotto prima della transazione e passa a `SqlBulkCopy` 
 
 Nei campi numerici gli spazi esterni vengono rimossi. Il punto facoltativo separa gruppi di tre cifre. I campi vuoti e gli zeri, inclusi `0000` e `0,00`, diventano `NULL` per entrambi i numeri. La superficie `0,50` vale mezzo metro quadrato. Una data finale vuota diventa `NULL`.
 
-Date impossibili o invertite, valori negativi o fuori intervallo, numeri con raggruppamenti irregolari, più di due decimali, NCF positivo con virgola e la stringa letterale `NULL` nei quattro campi bloccano l'intero lotto con codice `1`. Il log identifica la riga e il campo senza riportare il valore. La fonte di aggiornamento di NCF mantiene le regole della versione precedente.
+Date impossibili o invertite, valori negativi o fuori intervallo, numeri con raggruppamenti irregolari, più di due decimali, NCF positivo con virgola e la stringa letterale `NULL` nei quattro campi bloccano l'intero lotto con codice `1`. Il log identifica la riga e il campo senza riportare il valore.
 
 #### P0.09 – Identificativi catastali
 
@@ -228,6 +228,19 @@ Foglio, Numero (particella) e Subalterno sono identificativi testuali facoltativ
 | `0000,00` | `NULL` |
 
 La normalizzazione è irreversibile. Per esempio, `0007` e `7` producono lo stesso identificativo in tabella.
+
+#### P0.09 – Fonte aggiornamento NCF
+
+La colonna CSV `Fonte aggiornamento NCF` indica la provenienza del dato. L'ETL la registra in `fonte_aggiornamento_ncf` come testo facoltativo indipendente dal numero di componenti familiari. Un NCF valorizzato ammette una fonte assente. Una fonte valorizzata viene acquisita anche se NCF è `NULL`.
+
+Il parser rimuove gli spazi esterni con `Trim()`, tutti gli zeri iniziali e il suffisso finale `,00`, anche per codici alfanumerici e descrizioni. Conserva gli spazi interni. Se il risultato è vuoto, memorizza `NULL`. Il limite di `nvarchar(32)` si applica al risultato. Oltre 32 unità UTF-16 l'intero lotto viene rifiutato prima della scrittura, senza troncamenti.
+
+| NCF nel CSV | Fonte nel CSV | NCF in SQL | Fonte in SQL |
+|---|---|---|---|
+| `3` | Campo vuoto o soli spazi | `3` | `NULL` |
+| `3` | `0000,00` | `3` | `NULL` |
+| `0` | `00DA ANAGRAFE,00` | `NULL` | `DA ANAGRAFE` |
+| Campo vuoto | `0012A` | `NULL` | `12A` |
 
 #### Controllo opzionale della riduzione di cardinalità
 
@@ -478,7 +491,7 @@ La compilazione automatica non esegue il processo ETL e non accede al database. 
 
 Il workflow dedicato [Integration Tests – SQL Server 2022](.github/workflows/integration-sql2022.yml) si avvia manualmente da **Actions → Integration Tests – SQL Server 2022 → Run workflow**. Compila l'ETL in Release, installa SQL Server 2022 Express su Windows e applica il DDL del repository a un database temporaneo con compatibilità 160.
 
-Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05, 9 scenari P0.05-bis, 8 scenari P0.06, 2 scenari P0.07, 15 scenari P0.08 e 15 scenari P0.09. Il workflow li esegue con `-a` e `-a -p`, per un totale di 142 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
+Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05, 9 scenari P0.05-bis, 8 scenari P0.06, 2 scenari P0.07, 15 scenari P0.08 e 17 scenari P0.09. Il workflow li esegue con `-a` e `-a -p`, per un totale di 146 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
 
 ### 11.4 Distribuzione
 
