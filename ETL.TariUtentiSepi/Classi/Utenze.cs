@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Data;
 using System.Data.SqlClient;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
@@ -76,6 +77,7 @@ namespace ETL.TariUtentiSepi.Classi
         /// </summary>
         private void CancellaDati()
         {
+            var tempo = Stopwatch.StartNew();
             try
             {
                 using SqlCommand comando = new($"{SchemaSql}.[PreparaCaricamento]", _database.Connessione, _transazione)
@@ -88,6 +90,10 @@ namespace ETL.TariUtentiSepi.Classi
             catch (Exception causa)
             {
                 throw new ErroreProcedura($"preparazione del caricamento fallita ({ErroreProcedura.Descrive(causa)})", causa);
+            }
+            finally
+            {
+                _esecuzione.PreparazioneMs = tempo.ElapsedMilliseconds;
             }
         }
         #endregion
@@ -173,6 +179,7 @@ namespace ETL.TariUtentiSepi.Classi
         /// </summary>
         private void InserisceDati()
         {
+            var tempo = Stopwatch.StartNew();
             try
             {
                 // Senza ALTER sulla tabella non è consentito saltare vincoli o trigger.
@@ -191,6 +198,10 @@ namespace ETL.TariUtentiSepi.Classi
             catch (Exception causa)
             {
                 throw new ErroreProcedura($"inserimento dati fallito ({ErroreProcedura.Descrive(causa)})", causa);
+            }
+            finally
+            {
+                _esecuzione.CopiaMs = tempo.ElapsedMilliseconds;
             }
         }
         #endregion

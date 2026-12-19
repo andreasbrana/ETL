@@ -27,6 +27,7 @@
     <Compile Include="Sicurezza.cs" />
     <Compile Include="Tracciabilita.cs" />
     <Compile Include="EsitoCommit.cs" />
+    <Compile Include="TimeoutSql.cs" />
     <Compile Include="TipiUtenze.cs" />
     <Compile Include="MigrazioneUtenze.cs" />
     <Compile Include="ConcorrenzaERiconciliazione.cs" />
