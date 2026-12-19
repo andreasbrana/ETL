@@ -33,7 +33,8 @@ namespace ETL.TariUtentiSepi.Tests
             try
             {
                 ProvaTrigger("Riga residua prima della registrazione", @"ON tari_utenti_sepi.UTENTI AFTER DELETE AS
-                    INSERT INTO tari_utenti_sepi.UTENTI (codice_soggetto) VALUES (N'EXTRA')",
+                    INSERT INTO tari_utenti_sepi.UTENTI (codice_soggetto, data_inizio_occupazione)
+                    VALUES (N'EXTRA', DATEFROMPARTS(2026, 1, 1))",
                     "attese=3, presenti=4");
                 ProvaTrigger("Inserimento ignorato dal registro", @"ON tari_utenti_sepi.UTENTI_AGGIORNAMENTI
                     INSTEAD OF INSERT AS BEGIN SET NOCOUNT ON; RETURN; END",

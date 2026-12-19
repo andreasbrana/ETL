@@ -81,9 +81,9 @@ BEGIN TRY
       -- Tipologia di utenza TARI (es. 'D' = Domestica, 'ND' = Non Domestica)
       domestica_non_domestica nvarchar(4) COLLATE Latin1_General_100_CI_AS_SC NULL,
 
-      -- Date di inizio e fine occupazione dell'immobile (memorizzate come testo grezzo proveniente dal tracciato CSV)
-      data_inizio_occupazione nvarchar(16) COLLATE Latin1_General_100_CI_AS_SC NULL,
-      data_fine_occupazione nvarchar(10) COLLATE Latin1_General_100_CI_AS_SC NULL,
+      -- L'occupazione può iniziare e terminare nello stesso giorno.
+      data_inizio_occupazione date NOT NULL,
+      data_fine_occupazione date NULL,
 
       -- Codici identificativi delle tessere/badge per il conferimento ai cassonetti stradali o centri di raccolta
       codice_tessera nvarchar(32) COLLATE Latin1_General_100_CI_AS_SC NULL,
@@ -101,11 +101,17 @@ BEGIN TRY
       subalterno nvarchar(8) COLLATE Latin1_General_100_CI_AS_SC NULL,
 
       -- Numero Componenti Familiari (NCF) del nucleo e relativa fonte di aggiornamento del dato
-      ncf nvarchar(4) COLLATE Latin1_General_100_CI_AS_SC NULL,
+      ncf smallint NULL,
       fonte_aggiornamento_ncf nvarchar(32) COLLATE Latin1_General_100_CI_AS_SC NULL,
 
-      -- Superficie imponibile dell'unità immobiliare espressa in metri quadri (memorizzata come testo dal CSV)
-      superficie nvarchar(16) COLLATE Latin1_General_100_CI_AS_SC NULL,
+      -- Superficie imponibile dell'unità immobiliare in metri quadrati
+      superficie decimal(10,2) NULL,
+
+      CONSTRAINT ck_UTENTI_ncf CHECK (ncf IS NULL OR ncf > 0),
+      CONSTRAINT ck_UTENTI_superficie CHECK (superficie IS NULL OR superficie > 0),
+      CONSTRAINT ck_UTENTI_date_occupazione CHECK (
+          data_fine_occupazione IS NULL OR data_fine_occupazione >= data_inizio_occupazione
+      ),
 
       -- Definizione della chiave primaria clusterizzata sulla colonna 'id' (ordina fisicamente i dati su disco)
       CONSTRAINT pk_UTENTI PRIMARY KEY CLUSTERED (id)
@@ -186,8 +192,8 @@ BEGIN TRY
     EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Esponente o suffisso del numero civico dell''unità immobiliare (es. A, B, BIS)', @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi', @level1type = N'TABLE', @level1name = N'UTENTI', @level2type = N'COLUMN', @level2name = N'bis';
     EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Codice di Avviamento Postale (CAP) dell''unità immobiliare', @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi', @level1type = N'TABLE', @level1name = N'UTENTI', @level2type = N'COLUMN', @level2name = N'cap_ui';
     EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Tipologia di utenza TARI (Domestica o Non Domestica)', @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi', @level1type = N'TABLE', @level1name = N'UTENTI', @level2type = N'COLUMN', @level2name = N'domestica_non_domestica';
-    EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Data di inizio occupazione o attivazione dell''utenza (formato testo dal tracciato CSV)', @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi', @level1type = N'TABLE', @level1name = N'UTENTI', @level2type = N'COLUMN', @level2name = N'data_inizio_occupazione';
-    EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Data di fine occupazione o cessazione dell''utenza (formato testo dal tracciato CSV)', @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi', @level1type = N'TABLE', @level1name = N'UTENTI', @level2type = N'COLUMN', @level2name = N'data_fine_occupazione';
+    EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Data di inizio occupazione obbligatoria', @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi', @level1type = N'TABLE', @level1name = N'UTENTI', @level2type = N'COLUMN', @level2name = N'data_inizio_occupazione';
+    EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Data di fine occupazione facoltativa, uguale o successiva alla data di inizio', @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi', @level1type = N'TABLE', @level1name = N'UTENTI', @level2type = N'COLUMN', @level2name = N'data_fine_occupazione';
     EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Codice identificativo della tessera/badge per il conferimento ai cassonetti stradali', @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi', @level1type = N'TABLE', @level1name = N'UTENTI', @level2type = N'COLUMN', @level2name = N'codice_tessera';
     EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Codice identificativo della tessera abilitata per l''accesso ai centri di raccolta/piattaforme ecologiche', @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi', @level1type = N'TABLE', @level1name = N'UTENTI', @level2type = N'COLUMN', @level2name = N'tessera_piattaforma';
     EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Codice numerico della via nello stradario comunale', @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi', @level1type = N'TABLE', @level1name = N'UTENTI', @level2type = N'COLUMN', @level2name = N'codice_via';
@@ -197,9 +203,9 @@ BEGIN TRY
     EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Estremo catastale: numero di foglio di mappa', @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi', @level1type = N'TABLE', @level1name = N'UTENTI', @level2type = N'COLUMN', @level2name = N'foglio';
     EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Estremo catastale: numero di particella o mappale', @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi', @level1type = N'TABLE', @level1name = N'UTENTI', @level2type = N'COLUMN', @level2name = N'numero';
     EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Estremo catastale: numero di subalterno dell''unità immobiliare', @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi', @level1type = N'TABLE', @level1name = N'UTENTI', @level2type = N'COLUMN', @level2name = N'subalterno';
-    EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Numero Componenti Familiari (NCF) del nucleo associato all''utenza domestica', @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi', @level1type = N'TABLE', @level1name = N'UTENTI', @level2type = N'COLUMN', @level2name = N'ncf';
+    EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Numero di componenti familiari (NCF), positivo se presente', @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi', @level1type = N'TABLE', @level1name = N'UTENTI', @level2type = N'COLUMN', @level2name = N'ncf';
     EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Fonte di provenienza dell''ultimo aggiornamento del Numero Componenti Familiari (es. Anagrafe, Dichiarazione)', @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi', @level1type = N'TABLE', @level1name = N'UTENTI', @level2type = N'COLUMN', @level2name = N'fonte_aggiornamento_ncf';
-    EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Superficie imponibile TARI dell''unità immobiliare in metri quadri (formato testo dal tracciato CSV)', @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi', @level1type = N'TABLE', @level1name = N'UTENTI', @level2type = N'COLUMN', @level2name = N'superficie';
+    EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'Superficie imponibile TARI in metri quadrati, positiva se presente', @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi', @level1type = N'TABLE', @level1name = N'UTENTI', @level2type = N'COLUMN', @level2name = N'superficie';
 
     -- ------------------------------------------------------------------------
     -- Proprietà estese (metadati documentali) per le colonne di UTENTI_AGGIORNAMENTI

@@ -27,6 +27,7 @@
     <Compile Include="Sicurezza.cs" />
     <Compile Include="Tracciabilita.cs" />
     <Compile Include="EsitoCommit.cs" />
+    <Compile Include="TipiUtenze.cs" />
     <Compile Include="ConcorrenzaERiconciliazione.cs" />
     <Compile Include="DatabaseDiProva.cs" />
     <ProjectReference Include="..\..\ETL.TariUtentiSepi\ETL.TariUtentiSepi.csproj">

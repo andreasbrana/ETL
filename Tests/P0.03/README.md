@@ -14,7 +14,7 @@ Il risultato è riportato per ciascun test. L'exit code del programma di test è
 
 ## Casistiche del parser (P0.03-bis)
 
-Il programma comprende 70 test sintetici, inclusi quelli di regressione P0.03. Sono esercitati sia il percorso basato su `TextReader` sia la lettura da `Stream` con byte sintetici e le codifiche effettive:
+Il programma comprende 128 test sintetici, inclusi quelli di regressione P0.03. Sono esercitati sia il percorso basato su `TextReader` sia la lettura da `Stream` con byte sintetici e le codifiche effettive:
 
 - Tracciato con e senza separatore terminale; preservazione dell'ultimo campo informativo, anche se vuoto.
 - Terminatore mancante o in eccesso nell'intestazione e nei record; rifiuto dei flussi privi di record utili.
@@ -25,7 +25,11 @@ Il programma comprende 70 test sintetici, inclusi quelli di regressione P0.03. S
 
 I test verificano anche i valori effettivamente conservati nella tabella in memoria. Non comprendono il collaudo con INI operativo, il database o dati personali reali.
 
-## Verifiche di integrazione ancora da eseguire
+## P0.09 – Numeri e date
+
+Le 58 prove aggiuntive verificano il tipo e il valore in memoria di NCF, superficie e date, gli zeri numerici e i campi facoltativi vuoti. Coprono l'anno bisestile, la parità e l'ordine delle date, il formato italiano, le migliaia, le frazioni di metro quadrato e i limiti SQL. Ogni caso negativo segue una riga valida e verifica riga e colonna nella diagnostica, contatori e blocco della scrittura.
+
+## Verifiche di integrazione
 
 In un database SQL Server di collaudo isolato, con dati esclusivamente sintetici:
 

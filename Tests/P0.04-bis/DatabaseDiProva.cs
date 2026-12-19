@@ -110,14 +110,24 @@ namespace ETL.TariUtentiSepi.Tests
         public void VerificaCaricamento(string lotto, string prefisso, int quanti, int lotti)
         {
             using var comando = new SqlCommand(@"
-                SELECT codice_soggetto, cognome_denominazione, superficie
+                SELECT codice_soggetto, cognome_denominazione, superficie, ncf,
+                       data_inizio_occupazione, data_fine_occupazione
                 FROM tari_utenti_sepi.UTENTI ORDER BY codice_soggetto", _connessione);
             using (var righe = comando.ExecuteReader())
             {
+                DateTime inizio = new(2024, 2, 29);
                 for (int i = 1; i <= quanti; i++)
+                {
+                    decimal? superficie = i switch { 1 => 1234.56m, 2 => null, 3 => 12m, _ => 0.50m };
+                    DateTime? fine = i == 1 ? inizio : i == 2 ? inizio.AddDays(1) : null;
                     if (!righe.Read() || righe.GetString(0) != $"{prefisso}{i:D7}" ||
-                        righe.GetString(1) != "Città ’Test’" || righe.GetString(2) != "12")
+                        righe.GetString(1) != "Città ’Test’" ||
+                        (superficie.HasValue ? righe.GetDecimal(2) != superficie.Value : !righe.IsDBNull(2)) ||
+                        (i == 1 ? righe.GetInt16(3) != 3 : !righe.IsDBNull(3)) ||
+                        righe.GetDateTime(4) != inizio ||
+                        (fine.HasValue ? righe.GetDateTime(5) != fine.Value : !righe.IsDBNull(5)))
                         throw new InvalidOperationException($"Contenuto UTENTI errato alla riga {i}.");
+                }
                 if (righe.Read())
                     throw new InvalidOperationException("Record residui in UTENTI.");
             }

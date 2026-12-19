@@ -1,17 +1,12 @@
 ﻿using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.SqlClient;
+using System.Globalization;
 using System.IO;
-using System.IO.Ports;
-using System.Linq;
-using System.Runtime.CompilerServices;
-using System.Runtime.ConstrainedExecution;
 using System.Security.Cryptography;
-using System.Security.Policy;
 using System.Text;
-using System.Threading.Tasks;
+using System.Text.RegularExpressions;
 
 namespace ETL.TariUtentiSepi.Classi
 {
@@ -35,7 +30,7 @@ namespace ETL.TariUtentiSepi.Classi
         private string Registro => SchemaSql + ".[UTENTI_AGGIORNAMENTI]";
 
         // Mappa tra nome colonna CSV e nome colonna database.
-        private Dictionary<string, (string NomeSql, int LunghezzaMassima)> _mappaColonne;
+        private Dictionary<string, (string NomeSql, Type Tipo, int LunghezzaMassima)> _mappaColonne;
 
         // Tabella dati in cui caricare i dati letti dal file CSV.
         private DataTable _tabellaDati;
@@ -98,77 +93,79 @@ namespace ETL.TariUtentiSepi.Classi
         #endregion
 
         #region CreaTabellaDati
-        /// <summary>
-        /// Istanzia e restituisce la <see cref="DataTable"/> con struttura coerente
-        /// alle colonne della sorgente CSV, sulla base della mappa sorgente-destinazione.
-        /// </summary>
-        /// <param name="mappaColonne">
-        /// Dizionario contenente la mappatura tra nome colonna CSV (chiave)
-        /// e nome colonna database (valore).
-        /// </param>
         private void CreaTabellaDati()
         {
-            // Tenta di istanziare la tabella dati e definire la struttura coerente alle colonne della sorgente CSV.
-            try
+            _tabellaDati = new DataTable();
+            foreach (var campo in _mappaColonne)
             {
-                // Istanzia la tabella dati.
-                _tabellaDati = new DataTable();
-
-                // Aggiunge alla tabella dati una colonna di tipo stringa per ciascuna colonna della sorgente CSV.
-                foreach (var colonnaCsv in _mappaColonne)
-                    _tabellaDati.Columns.Add(colonnaCsv.Key, typeof(string)).MaxLength = colonnaCsv.Value.LunghezzaMassima;
-            }
-            // Gestisce le eccezioni.
-            catch (Exception)
-            {
-                // Rilancia l'eccezione per la gestione a livelli superiori.
-                throw;
+                DataColumn colonna = _tabellaDati.Columns.Add(campo.Key, campo.Value.Tipo);
+                if (colonna.DataType == typeof(string))
+                    colonna.MaxLength = campo.Value.LunghezzaMassima;
+                colonna.AllowDBNull = campo.Key != Inizio;
             }
         }
         #endregion
 
         #region DefinisceMappaColonne
-        /// <summary>
-        /// Definisce la mappa tra nome colonna CSV e nome colonna database.
-        /// </summary>
+        private const string Inizio = "Data inizio occupazione";
+        private const string Fine = "Data fine occupazione";
+
         private void DefinisceMappaColonne()
         {
-            // Definisce la mappa tra nome colonna CSV e nome colonna database.
-            _mappaColonne = new Dictionary<string, (string NomeSql, int LunghezzaMassima)>(StringComparer.OrdinalIgnoreCase)
+            static (string, Type, int) Testo(string nomeSql, int limite) => (nomeSql, typeof(string), limite);
+
+            _mappaColonne = new(StringComparer.OrdinalIgnoreCase)
             {
-                { "Codice soggetto", ("codice_soggetto", 8) },
-                { "Cognome/Denominazione", ("cognome_denominazione", 128) },
-                { "Nome", ("nome", 64) },
-                { "Codice Fiscale", ("codice_fiscale", 32) },
-                { "Partita IVA", ("partita_iva", 16) },
-                { "Indirizzo residenza", ("indirizzo_residenza", 128) },
-                { "Comune residenza", ("comune_residenza", 64) },
-                { "CAP residenza", ("cap_residenza", 16) },
-                { "Provincia residenza", ("provincia_residenza", 4) },
-                { "U.I.", ("ui", 16) },
-                { "Specie", ("specie", 16) },
-                { "Denominazione via", ("denominazione_via", 64) },
-                { "Civico", ("civico", 8) },
-                { "Bis", ("bis", 16) },
-                { "CAP U.I.", ("cap_ui", 16) },
-                { "Domestica/Non domestica", ("domestica_non_domestica", 4) },
-                { "Data inizio occupazione", ("data_inizio_occupazione", 16) },
-                { "Data fine occupazione", ("data_fine_occupazione", 10) },
-                { "Codice tessera", ("codice_tessera", 32) },
-                { "Tessera piattaforma", ("tessera_piattaforma", 32) },
-                { "Codice via", ("codice_via", 8) },
-                { "Categoria", ("categoria", 8) },
-                { "SubCategoria", ("sub_categoria", 8) },
-                { "Descrizione categoria", ("descrizione_categoria", 64) },
-                { "Foglio", ("foglio", 8) },
-                { "Numero", ("numero", 8) },
-                { "Subalterno", ("subalterno", 8) },
-                { "NCF", ("ncf", 4) },
-                { "Fonte aggiornamento NCF", ("fonte_aggiornamento_ncf", 32) },
-                { "Superficie", ("superficie", 16) }
+                { "Codice soggetto", Testo("codice_soggetto", 8) },
+                { "Cognome/Denominazione", Testo("cognome_denominazione", 128) },
+                { "Nome", Testo("nome", 64) },
+                { "Codice Fiscale", Testo("codice_fiscale", 32) },
+                { "Partita IVA", Testo("partita_iva", 16) },
+                { "Indirizzo residenza", Testo("indirizzo_residenza", 128) },
+                { "Comune residenza", Testo("comune_residenza", 64) },
+                { "CAP residenza", Testo("cap_residenza", 16) },
+                { "Provincia residenza", Testo("provincia_residenza", 4) },
+                { "U.I.", Testo("ui", 16) },
+                { "Specie", Testo("specie", 16) },
+                { "Denominazione via", Testo("denominazione_via", 64) },
+                { "Civico", Testo("civico", 8) },
+                { "Bis", Testo("bis", 16) },
+                { "CAP U.I.", Testo("cap_ui", 16) },
+                { "Domestica/Non domestica", Testo("domestica_non_domestica", 4) },
+                { Inizio, ("data_inizio_occupazione", typeof(DateTime), -1) },
+                { Fine, ("data_fine_occupazione", typeof(DateTime), -1) },
+                { "Codice tessera", Testo("codice_tessera", 32) },
+                { "Tessera piattaforma", Testo("tessera_piattaforma", 32) },
+                { "Codice via", Testo("codice_via", 8) },
+                { "Categoria", Testo("categoria", 8) },
+                { "SubCategoria", Testo("sub_categoria", 8) },
+                { "Descrizione categoria", Testo("descrizione_categoria", 64) },
+                { "Foglio", Testo("foglio", 8) },
+                { "Numero", Testo("numero", 8) },
+                { "Subalterno", Testo("subalterno", 8) },
+                { "NCF", ("ncf", typeof(short), -1) },
+                { "Fonte aggiornamento NCF", Testo("fonte_aggiornamento_ncf", 32) },
+                { "Superficie", ("superficie", typeof(decimal), -1) }
             };
         }
         #endregion
+
+        // Evita conversioni implicite verso le vecchie colonne testuali durante SqlBulkCopy.
+        private void VerificaSchemaUtenti()
+        {
+            const string sql = @"SELECT COUNT(*) FROM sys.columns
+                WHERE object_id = OBJECT_ID(@tabella, N'U') AND is_computed = 0 AND (
+                    (name = N'ncf' AND user_type_id = TYPE_ID(N'smallint') AND is_nullable = 1)
+                    OR (name = N'superficie' AND user_type_id = TYPE_ID(N'decimal')
+                        AND [precision] = 10 AND [scale] = 2 AND is_nullable = 1)
+                    OR (name = N'data_inizio_occupazione' AND user_type_id = TYPE_ID(N'date') AND is_nullable = 0)
+                    OR (name = N'data_fine_occupazione' AND user_type_id = TYPE_ID(N'date') AND is_nullable = 1)
+                )";
+            using SqlCommand comando = new(sql, _database.Connessione, _transazione);
+            comando.Parameters.Add("@tabella", SqlDbType.NVarChar, 300).Value = TabellaUtenti;
+            if ((int)comando.ExecuteScalar() != 4)
+                throw new ErroreProcedura("tipi o nullabilità incompatibili in UTENTI, verificare la migrazione P0.09");
+        }
 
         #region InserisceDati
         /// <summary>
@@ -244,58 +241,70 @@ namespace ETL.TariUtentiSepi.Classi
         }
         #endregion
 
-        #region NormalizzaColonna
-        /// <summary>
-        /// Normalizza una colonna letta dal file CSV esclusivamente per i campi:
-        /// Foglio, Numero, Subalterno, NCF, Fonte aggiornamento NCF e Superficie.
-        /// </summary>
-        /// <remarks>
-        /// Per i soli campi indicati vengono applicate le seguenti regole:
-        /// <list type="bullet">
-        /// <item><description>rimozione degli spazi a inizio e fine colonna (Trim);</description></item>
-        /// <item><description>rimozione degli zero iniziali;</description></item>
-        /// <item><description>rimozione della stringa finale <c>",00"</c>;</description></item>
-        /// <item><description>conversione della colonna vuota in <c>null</c>.</description></item>
-        /// </list>
-        /// Tutti gli altri campi non vengono normalizzati.
-        /// </remarks>
-        /// <param name="nomeColonna">Nome della colonna del file CSV.</param>
-        /// <param name="colonna">Valore della colonna così come letto dal CSV.</param>
-        /// <returns>Colonna normalizzata oppure valore originale per i campi non soggetti a normalizzazione.</returns>
-        private string NormalizzaColonna(string nomeColonna, string colonna)
+        #region Conversione dei campi CSV
+        // AllowThousands da solo ammetterebbe anche raggruppamenti irregolari, ad esempio 12.34.
+        private static readonly Regex NumeroItaliano = new(
+            @"\A(?:[0-9]+|[0-9]{1,3}(?:\.[0-9]{3})+)(?:,[0-9]{1,2})?\z",
+            RegexOptions.CultureInvariant);
+
+        private static object LeggeNumero(string testo, string campo, long riga)
         {
-            // Se la colonna è null, restituisce null.
-            if (colonna == null)
-                return null;
+            testo = testo.Trim();
+            if (testo.Length == 0)
+                return DBNull.Value;
 
-            // Normalizza il nome della colonna per rendere robusto il confronto.
-            string campo = (nomeColonna ?? string.Empty).Trim().ToUpperInvariant();
+            const NumberStyles stile = NumberStyles.AllowDecimalPoint | NumberStyles.AllowThousands;
+            if (!NumeroItaliano.IsMatch(testo) ||
+                !decimal.TryParse(testo, stile, CultureInfo.GetCultureInfo("it-IT"), out decimal numero))
+                throw new ErroreProcedura($"riga CSV {riga}: formato o intervallo non valido per '{campo}'");
 
-            // Verifica se il campo rientra tra quelli da normalizzare.
-            bool normalizza =
-                campo == "FOGLIO" ||
-                campo == "NUMERO" ||
-                campo == "SUBALTERNO" ||
-                campo == "NCF" ||
-                campo == "FONTE AGGIORNAMENTO NCF" ||
-                campo == "SUPERFICIE";
+            // Anche 0,00 è un indicatore di dato assente per entrambi i campi.
+            if (numero == 0m)
+                return DBNull.Value;
 
-            // Se il campo non rientra tra quelli previsti, restituisce il valore originale.
-            if (!normalizza)
-                return colonna;
+            if (campo == "NCF")
+            {
+                if (testo.Contains(",") || numero > short.MaxValue)
+                    throw new ErroreProcedura($"riga CSV {riga}: 'NCF' deve essere un intero da 1 a 32767");
+                return (short)numero;
+            }
 
-            // Elimina spazi a inizio/fine.
-            colonna = colonna.Trim();
+            if (numero > 99999999.99m)
+                throw new ErroreProcedura($"riga CSV {riga}: 'Superficie' fuori intervallo decimal(10,2)");
+            return numero;
+        }
 
-            // Elimina gli zero iniziali.
-            colonna = colonna.TrimStart('0');
+        private static object LeggeCampo(DataColumn colonna, string testo, long riga)
+        {
+            string campo = colonna.ColumnName;
+            if (campo == Inizio || campo == Fine)
+            {
+                if (campo == Fine && string.IsNullOrWhiteSpace(testo))
+                    return DBNull.Value;
+                if (testo.Length != 10 || !DateTime.TryParseExact(testo, "dd/MM/yyyy",
+                    CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime data))
+                    throw new ErroreProcedura($"riga CSV {riga}: '{campo}' richiede una data valida gg/MM/aaaa");
+                return data;
+            }
 
-            // Elimina la stringa finale ",00" se presente.
-            if (colonna.EndsWith(",00"))
-                colonna = colonna.Substring(0, colonna.Length - 3);
+            if (campo == "NCF" || campo == "Superficie")
+                return LeggeNumero(testo, campo, riga);
 
-            // Se la colonna è vuota, restituisce null.
-            return (colonna.Length == 0) ? null : colonna;
+            // Per i quattro campi testuali restano in vigore le regole precedenti.
+            if (campo is "Foglio" or "Numero" or "Subalterno" or "Fonte aggiornamento NCF")
+            {
+                testo = testo.Trim().TrimStart('0');
+                if (testo.EndsWith(",00", StringComparison.Ordinal))
+                    testo = testo.Substring(0, testo.Length - 3);
+                if (testo.Length == 0)
+                    return DBNull.Value;
+            }
+
+            // nvarchar(n) misura unità UTF-16, non caratteri visualizzati.
+            if (testo.Length > colonna.MaxLength)
+                throw new ErroreProcedura(
+                    $"riga CSV {riga}: la colonna '{campo}' supera la lunghezza massima {colonna.MaxLength}");
+            return testo;
         }
         #endregion
 
@@ -475,31 +484,13 @@ namespace ETL.TariUtentiSepi.Classi
                             $"riga CSV {numeroRiga}: attesi {intestazione.Length} campi, trovati {campi.Length}");
 
                     DataRow rigaTabella = _tabellaDati.NewRow();
-                    bool contieneDatiUtili = false;
-
                     foreach (DataColumn colonna in _tabellaDati.Columns)
-                    {
-                        string valoreNormalizzato = NormalizzaColonna(
-                            colonna.ColumnName, campi[indicePerNome[colonna.ColumnName]]);
+                        rigaTabella[colonna] = LeggeCampo(colonna, campi[indicePerNome[colonna.ColumnName]], numeroRiga);
 
-                        // nvarchar(n) misura unità UTF-16, non caratteri visualizzati.
-                        if (valoreNormalizzato != null && valoreNormalizzato.Length > colonna.MaxLength)
-                            throw new ErroreProcedura(
-                                $"riga CSV {numeroRiga}: la colonna '{colonna.ColumnName}' supera la lunghezza massima {colonna.MaxLength}");
-
-                        // Le virgolette sono caratteri letterali; da sole (anche con spazi)
-                        // non devono trasformare una riga senza dati in un record acquisibile.
-                        if (valoreNormalizzato != null &&
-                            valoreNormalizzato.Any(carattere => carattere != '"' && !char.IsWhiteSpace(carattere)))
-                            contieneDatiUtili = true;
-
-                        rigaTabella[colonna.ColumnName] = (object)valoreNormalizzato ?? DBNull.Value;
-                    }
-
-                    // Una riga di soli separatori o di valori vuoti non è un record utile.
-                    // Anche in presenza di altri record, l'anomalia blocca l'intero snapshot.
-                    if (!contieneDatiUtili)
-                        throw new ErroreProcedura($"riga CSV {numeroRiga}: nessun dato utile nelle colonne attese");
+                    // La data iniziale obbligatoria esclude anche i record di soli separatori o virgolette.
+                    if (rigaTabella[Fine] is DateTime fine && fine < (DateTime)rigaTabella[Inizio])
+                        throw new ErroreProcedura(
+                            $"riga CSV {numeroRiga}: '{Fine}' precedente a '{Inizio}'");
 
                     _tabellaDati.Rows.Add(rigaTabella);
                     _esecuzione.Validate++;
@@ -690,6 +681,7 @@ namespace ETL.TariUtentiSepi.Classi
 
                     _esecuzione.Fase = Fase.Integrita;
                     VerificaSchemaRegistro();
+                    VerificaSchemaUtenti();
                     VerificaCardinalita();
                     _esecuzione.Fase = Fase.Caricamento;
                     CancellaDati();
