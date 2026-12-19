@@ -90,7 +90,6 @@ namespace ETL.TariUtentiSepi.Classi
                 // Assegna il messaggio di errore della connessione al database
                 errore = eccezione.Number switch
                 {
-                    -2 => "timeout della connessione",
                     53 => "server non trovato",
                     4060 => "database non valido",
                     18456 => "credenziali non valide",

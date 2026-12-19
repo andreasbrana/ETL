@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Data;
 using System.Data.SqlClient;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
@@ -76,18 +77,28 @@ namespace ETL.TariUtentiSepi.Classi
         /// </summary>
         private void CancellaDati()
         {
+            int limite = _database.Configurazione.Accesso.TimeoutPreparazioneSecondi;
+            var tempo = Stopwatch.StartNew();
             try
             {
                 using SqlCommand comando = new($"{SchemaSql}.[PreparaCaricamento]", _database.Connessione, _transazione)
                 {
                     CommandType = CommandType.StoredProcedure,
-                    CommandTimeout = 0
+                    CommandTimeout = limite
                 };
                 comando.ExecuteNonQuery();
+            }
+            catch (Exception causa) when (ErroreProcedura.TimeoutScaduto(causa))
+            {
+                throw ErroreProcedura.PerTimeout("preparazione", limite, tempo, causa);
             }
             catch (Exception causa)
             {
                 throw new ErroreProcedura($"preparazione del caricamento fallita ({ErroreProcedura.Descrive(causa)})", causa);
+            }
+            finally
+            {
+                _esecuzione.PreparazioneMs = tempo.ElapsedMilliseconds;
             }
         }
         #endregion
@@ -173,6 +184,8 @@ namespace ETL.TariUtentiSepi.Classi
         /// </summary>
         private void InserisceDati()
         {
+            int limite = _database.Configurazione.Accesso.TimeoutCopiaSecondi;
+            var tempo = Stopwatch.StartNew();
             try
             {
                 // Senza ALTER sulla tabella non è consentito saltare vincoli o trigger.
@@ -182,15 +195,23 @@ namespace ETL.TariUtentiSepi.Classi
                 copia.DestinationTableName = TabellaUtenti;
                 // Tutti i batch partecipano alla stessa transazione esterna.
                 copia.BatchSize = 10000;
-                copia.BulkCopyTimeout = 0;
+                copia.BulkCopyTimeout = limite;
                 foreach (var colonna in _mappaColonne)
                     copia.ColumnMappings.Add(colonna.Key, colonna.Value.NomeSql);
 
                 copia.WriteToServer(_tabellaDati);
             }
+            catch (Exception causa) when (ErroreProcedura.TimeoutScaduto(causa))
+            {
+                throw ErroreProcedura.PerTimeout("copia", limite, tempo, causa);
+            }
             catch (Exception causa)
             {
                 throw new ErroreProcedura($"inserimento dati fallito ({ErroreProcedura.Descrive(causa)})", causa);
+            }
+            finally
+            {
+                _esecuzione.CopiaMs = tempo.ElapsedMilliseconds;
             }
         }
         #endregion
@@ -561,8 +582,10 @@ namespace ETL.TariUtentiSepi.Classi
         #endregion
 
         #region Concorrenza
-        private void AcquisisceBlocco(SqlTransaction transazione)
+        private void AcquisisceBlocco(SqlTransaction transazione, bool verificaCommit = false)
         {
+            const int limite = 10;
+            string operazione = verificaCommit ? "verifica_commit_blocco" : "blocco";
             // Il nome del lock è binario. L'ID SQL identifica la stessa tabella anche
             // con grafie diverse dello schema e per lotti di date diverse.
             const string sql = @"
@@ -571,13 +594,24 @@ namespace ETL.TariUtentiSepi.Classi
                 DECLARE @risorsa nvarchar(255) = CONCAT(N'ETL.TariUtentiSepi:UTENTI:', @id);
                 DECLARE @esito int;
                 EXEC @esito = sys.sp_getapplock @Resource = @risorsa, @DbPrincipal = 'public',
-                    @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;
+                    @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = @millisecondi;
                 SELECT @esito;";
             using SqlCommand comando = new(sql, transazione.Connection, transazione);
             comando.Parameters.Add("@tabella", SqlDbType.NVarChar, 300).Value = TabellaUtenti;
-            object esito = comando.ExecuteScalar();
+            comando.Parameters.Add("@millisecondi", SqlDbType.Int).Value = limite * 1000;
+            var tempo = Stopwatch.StartNew();
+            object esito;
+            try
+            {
+                esito = comando.ExecuteScalar();
+            }
+            catch (Exception causa) when (ErroreProcedura.TimeoutScaduto(causa))
+            {
+                // Il comando può scadere prima che SQL restituisca il risultato di sp_getapplock.
+                throw ErroreProcedura.PerTimeout(operazione, comando.CommandTimeout, tempo, causa);
+            }
             if (esito is -1)
-                throw new ErroreProcedura($"timeout del blocco di caricamento per il lotto {_aggiornamento}");
+                throw ErroreProcedura.PerTimeout(operazione, limite, tempo);
             if (esito is not (0 or 1))
                 throw new ErroreProcedura($"blocco di caricamento non acquisito per il lotto {_aggiornamento}");
         }

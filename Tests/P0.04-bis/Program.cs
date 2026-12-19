@@ -43,6 +43,8 @@ namespace ETL.TariUtentiSepi.Tests
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP008()));
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP009()));
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP009Bis()));
+                    DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP101()));
+                    DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.MisuraCaricamento()));
                 }
 
                 Console.WriteLine($"Integrazione ETL e sicurezza - {_superati} prove superate.");
@@ -149,9 +151,9 @@ file_password=test.dpapi");
             }
         }
 
-        private void Carica(string caso, string lotto, string prefisso, int quanti, int lotti)
+        private void Carica(string caso, string lotto, string prefisso, int quanti, int lotti, bool perMisura = false)
         {
-            string log = Avvia(caso, lotto, Csv(prefisso, quanti), 0, "aggiornamento importato - " + lotto);
+            string log = Avvia(caso, lotto, Csv(prefisso, quanti, perMisura), 0, "aggiornamento importato - " + lotto);
             if (!log.Contains($"FINE AGGIORNAMENTO - {lotto} - righe riconciliate={quanti}"))
                 throw new InvalidDataException("Cardinalità riconciliata assente dal log.");
             _db.VerificaCaricamento(lotto, prefisso, quanti, lotti);

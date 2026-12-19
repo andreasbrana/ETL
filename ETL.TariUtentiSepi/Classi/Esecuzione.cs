@@ -26,6 +26,8 @@ namespace ETL.TariUtentiSepi.Classi
         public int? Caricate { get; set; } = 0;
         public string Lotto { get; private set; }
         public bool? ConManifest { get; set; }
+        public long? PreparazioneMs { get; set; }
+        public long? CopiaMs { get; set; }
         private string _file;
 
         public void Seleziona(string lotto, string nomeFile)
@@ -46,7 +48,9 @@ namespace ETL.TariUtentiSepi.Classi
 
         public string Contesto => $"esecuzione={Id:D} durata_ms={_tempo.ElapsedMilliseconds}" +
             (Lotto == null ? "" : $" lotto={Lotto} {_file}") +
-            (ConManifest switch { true => " controllo=manifest", false => " controllo=solo_csv", null => "" });
+            (ConManifest switch { true => " controllo=manifest", false => " controllo=solo_csv", null => "" }) +
+            (PreparazioneMs.HasValue ? $" preparazione_ms={PreparazioneMs}" : "") +
+            (CopiaMs.HasValue ? $" copia_ms={CopiaMs}" : "");
 
         // Classificare dalla fase e dai codici del provider senza interpretare il testo diagnostico.
         public string Categoria(Exception errore)

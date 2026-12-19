@@ -285,6 +285,12 @@ In caso di errore durante la conferma della scrittura, l'ETL rilascia la transaz
 
 Il tentativo di riconnessione prevede un timeout di 5 secondi, l'attesa del blocco di 10 secondi e il comando di verifica di 15 secondi. Errori di connessione, blocco o lettura producono un esito incerto. Gli errori prima dell'invio del commit seguono il percorso di rollback di P0.05.
 
+#### P1.01 – Timeout di caricamento
+
+La preparazione di `UTENTI` con `PreparaCaricamento` e la scrittura con `SqlBulkCopy` hanno [due limiti indipendenti](#124-timeout-sql-p101). L'ETL mantiene la stessa transazione per la cancellazione, tutti i batch da 10.000 righe e il registro.
+
+Se un limite scade prima del commit, l'ETL tenta il rollback della transazione aperta, rilascia la sessione e restituisce `1`. Con rollback riuscito, `caricate=0` e lo snapshot precedente rimane disponibile. Risolvere il blocco prima di rilanciare il lotto. Con `categoria=Rollback` e `caricate=incerto` verificare manualmente entrambe le tabelle. Se il commit è già stato inviato, seguire P0.05-bis anche quando scade il tempo di verifica. L'ETL non ripete il commit.
+
 ### 6.4 Diagramma di flusso obiettivo
 
 ```mermaid
@@ -502,7 +508,7 @@ La compilazione automatica non esegue il processo ETL e non accede al database. 
 
 Il workflow dedicato [Integration Tests – SQL Server 2022](.github/workflows/integration-sql2022.yml) si avvia manualmente da **Actions → Integration Tests – SQL Server 2022 → Run workflow**. Compila l'ETL in Release, installa SQL Server 2022 Express su Windows e applica il DDL del repository a un database temporaneo con compatibilità 160.
 
-Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05, 9 scenari P0.05-bis, 8 scenari P0.06, 2 scenari P0.07, 15 scenari P0.08, 17 scenari P0.09 e 13 scenari P0.09-bis. Il workflow li esegue con `-a` e `-a -p`, per un totale di 172 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
+Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05, 9 scenari P0.05-bis, 8 scenari P0.06, 2 scenari P0.07, 15 scenari P0.08, 17 scenari P0.09, 13 scenari P0.09-bis e 15 scenari P1.01. Il workflow li esegue con `-a` e `-a -p`, per un totale di 202 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
 
 ### 11.4 Distribuzione
 
@@ -518,7 +524,7 @@ La configurazione operativa è letta da `Configurazione.cs` mediante un file INI
 |---|---|
 | `[LOG]` | `file` |
 | `[AGGIORNAMENTI]` | `percorso`, `prefisso`, `suffisso`, `estensione`, `separatore_csv`, `codifica_csv`, `separatore_terminale_csv`, `riduzione_massima_cardinalita_percentuale` (opzionale), `modalita_consegna` e `stabilita_csv_secondi` (§12.3) |
-| `[DATABASE]` | `server`, `nome`, `schema`, `autenticazione`. Solo per SQL occorrono anche `utente` e `file_password`. |
+| `[DATABASE]` | `server`, `nome`, `schema`, `autenticazione`. Solo per SQL occorrono anche `utente` e `file_password`. I due timeout sono opzionali (§12.4). |
 
 ### 12.1 Credenziali e cifratura SQL Server (P0.06)
 
@@ -614,6 +620,37 @@ Trasferire i due file con nomi temporanei. Nella cartella di arrivo pubblicare i
 
 In caso di errore di integrità, cercare `categoria=IntegritaSorgente`, verificare la consegna all'origine e ripetere sullo stesso lotto corretto. L'ETL restituisce `1` prima della transazione e non ripiega su un CSV precedente. Un lotto già registrato rimane un successo senza rilettura né scritture, anche se il manifest è stato archiviato. Per una rettifica di un lotto già pubblicato concordare un nuovo lotto.
 
+### 12.4 Timeout SQL (P1.01)
+
+Gli INI precedenti rimangono validi. Per cambiare uno o entrambi i limiti, aggiungere le chiavi desiderate alla sezione `[DATABASE]` esistente, con autenticazione Windows o SQL. I valori qui riportati sono i predefiniti.
+
+```ini
+timeout_preparazione_secondi=60
+timeout_copia_secondi=120
+```
+
+Ogni valore deve essere un **intero da 1 a 3600 secondi**, in cifre senza segno. Gli spazi esterni sono ammessi. Una chiave assente mantiene il proprio predefinito. Duplicati anche con maiuscole diverse, campi vuoti, zero, decimali o valori fuori intervallo producono `1` con `categoria=Configurazione` su standard error, prima di aprire il log o connettersi. Per tornare a un eseguibile precedente rimuovere entrambe le chiavi, che P0 rifiuta come sconosciute.
+
+| Operazione nel log | Limite | Cosa verificare |
+|---|---:|---|
+| `connessione` | 15 s | Raggiungibilità e risposta del server |
+| `blocco` | 10 s per `sp_getapplock` | Eventuale pubblicazione concorrente |
+| `preparazione` | 60 s configurabili | Blocchi su `UTENTI` e durata della cancellazione |
+| `copia` | 120 s configurabili | Volume, rete, trigger e carico SQL |
+| `verifica_commit_connessione`, `verifica_commit_blocco`, `verifica_commit_lettura` | 5, 10 e 15 s rispettivamente | Riscontro manuale del commit prima di un nuovo tentativo (§6.3) |
+
+I comandi ordinari mantengono il limite di 30 s di `System.Data.SqlClient`. Se scade il comando che invoca `sp_getapplock` prima di riceverne l'esito, il log riporta quel limite. I timeout del provider valgono per le singole operazioni. La durata del processo include anche lettura del CSV, comunicazione con il server, riconciliazione, eventuale rollback e verifica del commit.
+
+**Taratura dello scheduler.** Confrontare `preparazione_ms`, `copia_ms` e `durata_ms` dei lotti ordinari e più grandi nella fascia di esecuzione prevista. Consultare le [misure sintetiche e i margini](Tests/P0.04-bis/README.md#p101--timeout-e-volumi). Verificare che la durata massima concessa all'attività lasci tempo per il recupero. L'orario di avvio e la frequenza giornaliera da soli non determinano questa durata.
+
+Per stimare i volumi da uno ZIP già disponibile, eseguire localmente dalla radice del repository il comando seguente. Usare un archivio contenente solo i flussi desiderati. L'opzione `-Estensione .txt` seleziona i file di testo delimitati. Ometterla per i file `.csv`.
+
+```powershell
+.\Strumenti\Misura-VolumiCsv.ps1 -Archivio '.\Flussi.zip' -Estensione .txt
+```
+
+Lo [strumento](Strumenti/Misura-VolumiCsv.ps1) legge i file selezionati in Windows-1252 (opzione `-Codifica utf-8` per UTF-8), esclude intestazione e righe bianche e restituisce i soli dati aggregati, senza estrarre i file. Il conteggio serve alla taratura. La validazione ETL e il riscontro indipendente del manifest rimangono separati.
+
 ## 13. Running the ETL process
 
 ### 13.1 Manual execution
@@ -645,6 +682,7 @@ Use a dedicated service account with limited permissions, manage concurrent runs
 | `1` | Invalid arguments or configuration, unavailable log or database, inaccessible input directory, or no valid batch file. |
 | `1` | Missing required manifest, failed source integrity check or unstable input file (§12.3). |
 | `1` | Batch lookup, CSV reading or validation, record count check, data loading, transaction or cleanup failed. |
+| `1` | SQL connection, preparation, bulk copy or commit verification timed out (§12.4). |
 | `1` | Failed to acquire the application lock, unrecorded batch older than a published batch, or row count or registry mismatch. |
 
 The ETL checks the most recent valid file name matching the configured prefix, an eight-digit `yyyyMMdd` date, suffix and extension. If that batch is already in `UTENTI_AGGIORNAMENTI`, it skips older files. If the initial registry query fails, it stops before reading the CSV or replacing data. A batch that another process commits during CSV validation also returns `0` without further writes.
@@ -705,6 +743,8 @@ After a successful full replacement, this count should equal the latest recorded
 
 P0.07 assigns a new GUID to each import run, including retries and duplicates. Each event includes local date and time, the existing manual or scheduled marker, `esecuzione` and elapsed milliseconds (`durata_ms`) from a monotonic timer. After file selection, events also identify the batch (`lotto`) and file. The help command does not start an import.
 
+Once preparation or bulk copy has run, the event includes its duration in `preparazione_ms` or `copia_ms`. An operation that never started has no duration field. A timeout also records the operation, the limit in seconds and the observed elapsed time. For example, `timeout operazione=copia limite_s=4 attesa_ms=4116` identifies the bulk copy limit in a test. Use `durata_ms` for the overall elapsed time.
+
 A successful publication stores the same GUID in `UTENTI_AGGIORNAMENTI.id_esecuzione`. To investigate an incident, filter the log by `esecuzione=` and the full GUID, then use that GUID in the query below. Runs that skip a duplicate or roll back leave the registry unchanged. Earlier entries can have a null GUID. A missing row alone does not establish whether retrying is safe. Follow §6.3 if the commit acknowledgement was lost.
 
 ```sql
@@ -752,7 +792,7 @@ Use synthetic or properly anonymized data for development, testing, and demonstr
 
 **Fase 1 chiusa** con [`v1.1.0-alpha.6`](https://github.com/andreasbrana/ETL.TariUtentiSepi/releases/tag/v1.1.0-alpha.6). Le [conferme successive al verbale](ROADMAP.md#punto-di-partenza) completano le verifiche operative di P0.
 
-La [roadmap della Fase 2](ROADMAP.md) pianifica il consolidamento dell’affidabilità. Il primo intervento previsto è [P1.01 – Gestione dei timeout e prevenzione dei blocchi indefiniti](ROADMAP.md#p101--gestione-dei-timeout-e-prevenzione-dei-blocchi-indefiniti).
+La [Fase 2](ROADMAP.md) è in corso. Il primo intervento è [P1.01 – Gestione dei timeout e prevenzione dei blocchi indefiniti](ROADMAP.md#p101--gestione-dei-timeout-e-prevenzione-dei-blocchi-indefiniti).
 
 | Componente | Stato |
 |---|---|

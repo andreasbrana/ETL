@@ -23,6 +23,10 @@ P0.07 aggiunge cinque casi dedicati a GUID distinti per lo stesso lotto, nome fi
 
 Le [26 prove aggiuntive](ConsegnaCsv.cs) portano la suite a 74 casi. Verificano la configurazione delle due modalità, la lettura del manifest, i conteggi, i byte originali UTF-8 con BOM o Windows-1252 e il rifiuto delle alterazioni. Le prove controllano anche l'assenza di scritture dopo una validazione fallita e il divieto di ripiego su `solo_csv` con un manifest errato. Nessuna prova deve utilizzare file di produzione.
 
+## P1.01 – Configurazione dei timeout
+
+Le [45 prove aggiuntive](TimeoutSql.cs) portano la suite a 119 casi. In entrambe le modalità di lancio verificano l’INI precedente, l’indipendenza dei due limiti, gli estremi ammessi e gli errori di formato, intervallo o duplicazione. Una configurazione errata deve produrre codice `1` e categoria `Configurazione` prima di aprire il log e senza chiamare `Connette`. Un ulteriore caso controlla il riconoscimento di un timeout incapsulato senza riportare il testo riservato dell’eccezione.
+
 ## Collaudo su Windows con SQL Server isolato
 
 Il [collaudo automatizzato P0.04-bis](../P0.04-bis/) comprende le prove di disconnessione di P0.05-bis. I test locali controllano anche la decisione da prendere in base a lotto, identificativo, cardinalità e presenza di snapshot successivi.

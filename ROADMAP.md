@@ -1,6 +1,6 @@
 # Fase 2 · Consolidamento dell’affidabilità
 
-**Fase pianificata.** Il primo intervento è [P1.01](#p101--gestione-dei-timeout-e-prevenzione-dei-blocchi-indefiniti).
+**Fase in corso.** Il primo intervento è [P1.01](#p101--gestione-dei-timeout-e-prevenzione-dei-blocchi-indefiniti).
 
 L’obiettivo è proteggere l’ultimo snapshot valido in caso di rallentamenti, errori o esecuzioni concorrenti. Lo scheduler continua a ricevere `0` per il successo e `1` per il fallimento. In caso di errore il log deve consentire all’operatore di distinguere un rollback riuscito, una pubblicazione già confermata e un esito incerto.
 
@@ -40,10 +40,10 @@ Il blocco applicativo impedisce due caricamenti simultanei. Dopo averlo acquisit
 
 I timeout si applicano alle singole operazioni. La durata complessiva dipende anche dalla lettura del CSV, dalla rete, dal rollback e dall’eventuale verifica del commit. Il limite di 60 secondi del [programma di collaudo](Tests/P0.04-bis/Program.cs) serve a interrompere una prova bloccata. Per i casi di timeout scegliere limiti di prova brevi, lasciando tempo per il rollback e l’uscita del processo.
 
-### Requisiti e decisioni aperte
+### Decisioni di P1.01
 
-1. **Configurazione.** Prevedere due limiti indipendenti in secondi per preparazione e copia. Con l’INI di P0 usare valori predefiniti finiti. Prima di accedere al database, rifiutare chiavi duplicate e valori vuoti, non interi, non positivi o fuori intervallo.
-2. **Taratura.** Misurare separatamente preparazione e copia per lotti ordinari e di picco. Documentare volumi, durate, margine e finestra dello scheduler. Nomi delle chiavi, valori predefiniti e intervalli ammessi saranno definiti nella PR P1.01 sulla base delle misure. L’INI attuale resta valido.
+1. **Configurazione.** Le [chiavi opzionali](README.md#124-timeout-sql-p101) `timeout_preparazione_secondi` e `timeout_copia_secondi` accettano da 1 a 3600 secondi. I predefiniti sono rispettivamente 60 e 120 secondi. Un errore di configurazione ferma l’avvio prima dell’accesso SQL.
+2. **Taratura.** Le [misure su SQL Server 2022](Tests/P0.04-bis/README.md#p101--timeout-e-volumi) distinguono sostituzioni di 66.820 e 100.000 righe sintetiche di circa 220 byte ciascuna. Il primo volume approssima il massimo del campione disponibile. Prima della distribuzione verificare i tempi sulla rete operativa e il limite effettivo dello scheduler.
 3. **Gestione dell’errore.** Distinguere il timeout di connessione, l’attesa del blocco, la preparazione, la copia e la verifica del commit. Registrare operazione, limite, durata e identificativo dell’esecuzione, senza credenziali, percorsi o valori del CSV. Mantenere i [codici di uscita](README.md#133-exit-codes).
 4. **Integrità.** Se il timeout precede l’invio del commit, tentare il rollback dell’eventuale transazione aperta e rilasciare la sessione. Se il ripristino non è verificabile, segnalare l’incertezza. Se manca la risposta a un commit già inviato, applicare [P0.05-bis](README.md#p005-bis--gestione-dellincertezza-dellesito-del-commit) senza ripetere automaticamente il caricamento o il commit.
 
@@ -55,6 +55,7 @@ Eseguire le prove di processo in modalità manuale (`-a`) e pianificata (`-a -p`
 |---|---|
 | INI precedente, limiti validi e valori ai due estremi ammessi | Avvio riuscito con limiti finiti. Un lotto valido si pubblica una volta con codice `0`. |
 | Parametro presente ma non valido | Codice `1` in configurazione, senza tentativi di connessione. |
+| Il server non risponde alla negoziazione iniziale | Codice `1` in connessione dopo il limite di 15 s, nessuna scrittura. |
 | Un’altra sessione trattiene il blocco applicativo oltre i 10 s | Codice `1` in concorrenza. La preparazione non inizia. |
 | Una sessione trattiene un blocco incompatibile con `PreparaCaricamento` | Scade il limite di preparazione. Codice `1`, snapshot e registro invariati. |
 | Copia rallentata dopo la cancellazione, anche oltre il primo batch di 10.000 righe | Scade il limite di copia. Codice `1`, rollback di tutti i batch e ripristino delle due tabelle. |

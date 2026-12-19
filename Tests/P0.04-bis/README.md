@@ -1,6 +1,6 @@
 # P0.04-bis – Collaudo di integrazione automatizzato su SQL Server 2022
 
-**Fase 1 · Prerequisito P0.04 · Estensioni P0.05, P0.05-bis, P0.06, P0.07, P0.08, P0.09 e P0.09-bis**
+**Fase 1 · Prerequisito P0.04 · Estensioni P0.05, P0.05-bis, P0.06, P0.07, P0.08, P0.09, P0.09-bis e P1.01**
 
 Il collaudo esegue il binario Release di `ETL.TariUtentiSepi` con il parser e le transazioni reali. Confronta il codice restituito a Windows, la diagnostica e i dati persistiti. Ogni prova negativa verifica la causa prevista e lo stato delle tabelle, inclusi i casi in cui il server ha già confermato la transazione.
 
@@ -18,7 +18,7 @@ Il [workflow](../../.github/workflows/integration-sql2022.yml) è separato dalla
 
 ## Criteri di accettazione
 
-I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis, gli 8 di P0.06, i 2 di P0.07, i 15 di P0.08, i 17 di P0.09 e i 13 di P0.09-bis si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **172 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
+I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis, gli 8 di P0.06, i 2 di P0.07, i 15 di P0.08, i 17 di P0.09, i 13 di P0.09-bis e i 15 di P1.01 si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **202 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
 
 | Prova | Codice ETL | Riscontro SQL |
 |---|---:|---|
@@ -164,6 +164,34 @@ Le [13 prove](MigrazioneUtenze.cs) usano un database effimero distinto. Il colla
 | Errore forzato da un trigger DDL dopo due cambi di tipo | Rollback dello schema e dei valori, registro invariato, nessuna transazione aperta. |
 | Conversione di 14 righe con ID non contigui, seguita da un secondo tentativo | Riscontro dei quattro valori per ID, inclusi `,5` e `,50`, confronto delle altre colonne e di tutto il registro. Rifiuto della seconda conversione. |
 | Rilancio dell'ultimo lotto e arrivo di un nuovo CSV | Il primo lascia lo snapshot intatto. Il secondo aggiorna gli utenti e aggiunge esattamente una registrazione. |
+
+## P1.01 – Timeout e volumi
+
+Le [prove sui timeout](TimeoutSql.cs) usano due database dedicati per modalità di lancio. Il primo isola i guasti, il secondo misura le sostituzioni con l'INI precedente. Il caso del blocco applicativo già incluso in [P0.05](ConcorrenzaERiconciliazione.cs) verifica anche il limite di 10 s e l'assenza di preparazione.
+
+| Prove per modalità | Stimolo | Riscontro |
+|---:|---|---|
+| 3 | Limite nullo, poi 1 e 3600 s in entrambi gli ordini | Il primo avvio fallisce prima del log. Gli altri due pubblicano una volta ciascuno. |
+| 1 | Un listener sul solo loopback della VM lascia senza risposta la negoziazione iniziale | Scadenza della connessione a 15 s, codice `1`. L'istanza SQL resta su memoria condivisa. |
+| 3 | Blocco condiviso di tabella incompatibile con la cancellazione, rilancio e duplicato | Preparazione a 2 s, nessuna copia. Dopo il rollback, una sola pubblicazione. |
+| 1 | Risposta persa dopo il commit e blocco esclusivo della tabella durante la rilettura | Il punto di ingresso con la conferma simulata di P0.05-bis restituisce `1` e `caricate=incerto` alla scadenza dei 15 s. Un solo commit e GUID confermato dal controllo esterno. |
+| 3 | Un trigger attende 25 s sulla sola riga 10.001 del secondo batch, poi rilancio e duplicato | Scadenza della copia a 4 s, rollback anche delle prime 10.000 righe. Un solo lotto dopo il rilancio. |
+| 4 | Due caricamenti per ciascuno dei due volumi | Verifica dello snapshot e del registro. La seconda esecuzione di ciascuna coppia sostituisce uno snapshot della stessa dimensione. |
+
+Per ogni scadenza controllare operazione, limite, durata e GUID. La durata rilevata dal provider può anticipare il limite di prova al massimo di 500 ms per la granularità del timer. La prova completa deve terminare entro il limite più 10 s, includendo avvio, gestione dell'errore e controlli. Un processo terminato forzatamente dal collaudo dopo 60 s causa sempre un fallimento. Dopo i timeout di caricamento si confrontano entrambe le tabelle, si verifica che la sessione ETL sia chiusa e si riacquisisce il blocco da una sessione indipendente.
+
+### Misure sintetiche
+
+[GitHub Actions, SQL Server 2022 Express](https://github.com/andreasbrana/ETL.TariUtentiSepi/actions/runs/50460837133) ha misurato i tempi in millisecondi sulla VM Windows Server 2022 con SQL locale. Il [generatore](../FlussoSintetico.cs) usa campi fittizi per ottenere circa 220 byte per riga in Windows-1252. Il primo lotto da 66.820 righe (14.700.959 byte) approssima il volume dei flussi di riferimento. Il secondo da 100.000 righe (22.000.559 byte) simula un carico superiore di circa il 50%. Ogni cella riporta una misura singola della sostituzione a parità di volume.
+
+| Righe | Avvio | Preparazione (ms) | Copia (ms) | Intera esecuzione (ms) |
+|---:|---|---:|---:|---:|
+| 66.820 | `-a` | 1060 | 1453 | 3543 |
+| 66.820 | `-a -p` | 1029 | 1404 | 3492 |
+| 100.000 | `-a` | 863 | 1677 | 4051 |
+| 100.000 | `-a -p` | 832 | 1646 | 3999 |
+
+I [limiti iniziali](../../README.md#124-timeout-sql-p101) di 60 e 120 s sono rispettivamente circa 57 e 72 volte i massimi osservati per preparazione e copia. Il margine maggiore per la copia tiene conto del trasferimento su rete e della variabilità dei dati e dei tempi di risposta del server. Le durate osservate possono variare anche a parità di righe. Per la taratura definitiva servono più lanci nella finestra notturna, con volumi e carico rappresentativi. La durata massima dello scheduler resta da confermare.
 
 ## Isolamento
 

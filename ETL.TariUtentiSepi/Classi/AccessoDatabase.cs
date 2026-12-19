@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Data.SqlClient;
+using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Security;
 using System.Security.Cryptography;
@@ -14,14 +16,21 @@ namespace ETL.TariUtentiSepi.Classi
         private readonly string _utente;
         private readonly string _filePassword;
         public string Schema { get; }
+        public int TimeoutPreparazioneSecondi { get; }
+        public int TimeoutCopiaSecondi { get; }
+        private const string Preparazione = "timeout_preparazione_secondi";
+        private const string Copia = "timeout_copia_secondi";
 
-        private AccessoDatabase(string server, string nome, string schema, string utente, string filePassword)
+        private AccessoDatabase(string server, string nome, string schema, string utente, string filePassword,
+            int timeoutPreparazione, int timeoutCopia)
         {
             _server = server;
             _nome = nome;
             Schema = schema;
             _utente = utente;
             _filePassword = filePassword;
+            TimeoutPreparazioneSecondi = timeoutPreparazione;
+            TimeoutCopiaSecondi = timeoutCopia;
         }
 
         // La sezione ammette solo opzioni note. Nessun valore dell'INI finisce negli errori.
@@ -47,7 +56,8 @@ namespace ETL.TariUtentiSepi.Classi
                 string chiave = separatore < 1 ? "" : testo.Substring(0, separatore).Trim().ToLowerInvariant();
                 if (chiave == "password")
                     throw new ErroreProcedura("Password in chiaro vietata nell'INI. Usare autenticazione Windows o file_password DPAPI.");
-                if (chiave is not ("server" or "nome" or "schema" or "autenticazione" or "utente" or "file_password"))
+                if (chiave is not ("server" or "nome" or "schema" or "autenticazione" or "utente" or "file_password"
+                    or Preparazione or Copia))
                     throw new ErroreProcedura("Parametro DATABASE non riconosciuto.");
                 if (parametri.ContainsKey(chiave))
                     throw new ErroreProcedura("Parametro DATABASE duplicato.");
@@ -61,6 +71,18 @@ namespace ETL.TariUtentiSepi.Classi
                 return valore;
             }
 
+            int LeggeTimeout(string chiave, int predefinito)
+            {
+                if (!parametri.TryGetValue(chiave, out string valore))
+                    return predefinito;
+                if (!int.TryParse(valore, NumberStyles.None, CultureInfo.InvariantCulture, out int secondi) ||
+                    secondi is < 1 or > 3600)
+                    throw new ErroreProcedura($"Parametro DATABASE-{chiave} non valido (attesi da 1 a 3600 secondi interi).");
+                return secondi;
+            }
+
+            int preparazione = LeggeTimeout(Preparazione, 60);
+            int copia = LeggeTimeout(Copia, 120);
             string server = Obbligatorio("server");
             string nome = Obbligatorio("nome");
             string schema = Obbligatorio("schema");
@@ -69,7 +91,7 @@ namespace ETL.TariUtentiSepi.Classi
                 case "windows":
                     if (parametri.ContainsKey("utente") || parametri.ContainsKey("file_password"))
                         throw new ErroreProcedura("Autenticazione Windows incompatibile con credenziali SQL.");
-                    return new AccessoDatabase(server, nome, schema, null, null);
+                    return new AccessoDatabase(server, nome, schema, null, null, preparazione, copia);
                 case "sql":
                     string utente = Obbligatorio("utente");
                     string file = Obbligatorio("file_password");
@@ -77,7 +99,7 @@ namespace ETL.TariUtentiSepi.Classi
                     if (percorso.StartsWith(@"\\", StringComparison.Ordinal) ||
                         !percorso.EndsWith(".dpapi", StringComparison.OrdinalIgnoreCase))
                         throw new ErroreProcedura("Usare un file_password locale con estensione .dpapi.");
-                    return new AccessoDatabase(server, nome, schema, utente, percorso);
+                    return new AccessoDatabase(server, nome, schema, utente, percorso, preparazione, copia);
                 default:
                     throw new ErroreProcedura("Parametro DATABASE-autenticazione non valido. Usare windows o sql.");
             }
@@ -98,21 +120,26 @@ namespace ETL.TariUtentiSepi.Classi
         };
 
         // Sia l'apertura iniziale sia la verifica del commit usano una sessione nuova.
-        public SqlConnection ApreConnessione(int timeout = 15)
+        public SqlConnection ApreConnessione(bool verificaCommit = false)
         {
+            int timeout = verificaCommit ? 5 : 15;
             using SecureString password = _utente == null ? null : LeggePassword();
             string opzioni = Opzioni(timeout).ConnectionString;
             SqlConnection connessione = password == null
                 ? new SqlConnection(opzioni)
                 : new SqlConnection(opzioni, new SqlCredential(_utente, password));
+            var tempo = Stopwatch.StartNew();
             try
             {
                 connessione.Open();
                 return connessione;
             }
-            catch
+            catch (Exception causa)
             {
                 connessione.Dispose();
+                if (ErroreProcedura.TimeoutScaduto(causa))
+                    throw ErroreProcedura.PerTimeout(verificaCommit ? "verifica_commit_connessione" : "connessione",
+                        timeout, tempo, causa);
                 throw;
             }
         }
