@@ -19,8 +19,10 @@ namespace ETL.TariUtentiSepi.Tests
             BloccaPubblicazione();
             try
             {
+                var tempo = Stopwatch.StartNew();
                 VerificaInvarianza("Timeout del blocco esclusivo", "20261204", Csv("D", 3),
-                    "timeout del blocco di caricamento", riepilogo: "categoria=Concorrenza");
+                    "timeout operazione=blocco", riepilogo: "categoria=Concorrenza");
+                VerificaTimeout(tempo, "blocco", 10);
             }
             finally
             {

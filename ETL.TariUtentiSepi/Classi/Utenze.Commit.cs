@@ -1,6 +1,7 @@
 using System;
 using System.Data;
 using System.Data.SqlClient;
+using System.Diagnostics;
 
 namespace ETL.TariUtentiSepi.Classi
 {
@@ -41,9 +42,9 @@ namespace ETL.TariUtentiSepi.Classi
 
         private (string Messaggio, int? Caricate) RileggePubblicazione(Guid esecuzione, int attese)
         {
-            using SqlConnection connessione = _database.Configurazione.Accesso.ApreConnessione(timeout: 5);
+            using SqlConnection connessione = _database.Configurazione.Accesso.ApreConnessione(verificaCommit: true);
             using SqlTransaction verifica = connessione.BeginTransaction(IsolationLevel.Serializable);
-            AcquisisceBlocco(verifica);
+            AcquisisceBlocco(verifica, verificaCommit: true);
 
             // Un altro processo potrebbe avere pubblicato lo stesso lotto o uno successivo.
             // La tabella UTENTI va confrontata solo con lo snapshot più recente.
@@ -56,8 +57,10 @@ namespace ETL.TariUtentiSepi.Classi
             using SqlCommand comando = new(sql, connessione, verifica) { CommandTimeout = 15 };
             comando.Parameters.Add("@lotto", SqlDbType.Char, 8).Value = _aggiornamento;
             (string Messaggio, int? Caricate) esito;
-            using (SqlDataReader riga = comando.ExecuteReader())
+            var tempo = Stopwatch.StartNew();
+            try
             {
+                using SqlDataReader riga = comando.ExecuteReader();
                 if (!riga.Read())
                     throw new ErroreProcedura("stato del registro non disponibile");
 
@@ -67,6 +70,10 @@ namespace ETL.TariUtentiSepi.Classi
                         riga.IsDBNull(5) ? null : riga.GetInt32(5)));
                 if (riga.Read())
                     throw new ErroreProcedura("più registrazioni per il lotto");
+            }
+            catch (Exception causa) when (ErroreProcedura.TimeoutScaduto(causa))
+            {
+                throw ErroreProcedura.PerTimeout("verifica_commit_lettura", comando.CommandTimeout, tempo, causa);
             }
             // Rilascia il blocco della sola verifica, senza inviare un altro COMMIT.
             verifica.Rollback();
