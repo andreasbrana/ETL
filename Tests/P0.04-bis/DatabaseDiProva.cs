@@ -1,4 +1,5 @@
 using System;
+using System.Data;
 using System.Data.SqlClient;
 using System.IO;
 using System.Security.Cryptography;
@@ -97,6 +98,17 @@ namespace ETL.TariUtentiSepi.Tests
         {
             using var comando = new SqlCommand(sql, _connessione);
             return comando.ExecuteScalar();
+        }
+
+        public DataRow Riepilogo(string sql)
+        {
+            using var comando = new SqlCommand(sql, _connessione);
+            using var lettore = comando.ExecuteReader();
+            var tabella = new DataTable();
+            tabella.Load(lettore);
+            if (!lettore.IsClosed || tabella.Rows.Count != 1)
+                throw new InvalidOperationException("Atteso un solo risultato con una riga di riepilogo.");
+            return tabella.Rows[0];
         }
 
         // La SELECT esterna evita che FOR JSON restituisca più frammenti.
