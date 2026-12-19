@@ -26,6 +26,17 @@ namespace ETL.TariUtentiSepi.Tests
                 campi[1] = "Città ’Test’";
                 campi[16] = "29/02/2024";
                 campi[17] = i == 1 ? "29/02/2024" : i == 2 ? "01/03/2024" : "";
+                if (i == 1)
+                {
+                    campi[24] = " 0007,00 ";
+                    campi[25] = "0045/2,00";
+                    campi[26] = " 00A  01234,00 ";
+                }
+                else if (i == 2)
+                {
+                    campi[24] = "0000,00";
+                    campi[25] = "   ";
+                }
                 campi[27] = i == 1 ? "0003" : i == 2 ? "0000" : "";
                 campi[29] = i switch { 1 => "1.234,56", 2 => "0,00", 3 => "0012,00", _ => "0,50" };
                 testo.Append(string.Join(";", campi)).Append(";\n");

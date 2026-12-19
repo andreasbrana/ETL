@@ -111,7 +111,7 @@ namespace ETL.TariUtentiSepi.Tests
         {
             using var comando = new SqlCommand(@"
                 SELECT codice_soggetto, cognome_denominazione, superficie, ncf,
-                       data_inizio_occupazione, data_fine_occupazione
+                       data_inizio_occupazione, data_fine_occupazione, foglio, numero, subalterno
                 FROM tari_utenti_sepi.UTENTI ORDER BY codice_soggetto", _connessione);
             using (var righe = comando.ExecuteReader())
             {
@@ -127,6 +127,10 @@ namespace ETL.TariUtentiSepi.Tests
                         righe.GetDateTime(4) != inizio ||
                         (fine.HasValue ? righe.GetDateTime(5) != fine.Value : !righe.IsDBNull(5)))
                         throw new InvalidOperationException($"Contenuto UTENTI errato alla riga {i}.");
+                    if (i == 1
+                        ? righe.GetString(6) != "7" || righe.GetString(7) != "45/2" || righe.GetString(8) != "A  01234"
+                        : !righe.IsDBNull(6) || !righe.IsDBNull(7) || !righe.IsDBNull(8))
+                        throw new InvalidOperationException($"Identificativi catastali errati alla riga {i}.");
                 }
                 if (righe.Read())
                     throw new InvalidOperationException("Record residui in UTENTI.");
