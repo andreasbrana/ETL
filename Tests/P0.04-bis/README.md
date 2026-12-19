@@ -1,6 +1,6 @@
 # P0.04-bis – Collaudo di integrazione automatizzato su SQL Server 2022
 
-**Fase 1 · Prerequisito P0.04 · Estensioni P0.05, P0.05-bis, P0.06, P0.07 e P0.08**
+**Fase 1 · Prerequisito P0.04 · Estensioni P0.05, P0.05-bis, P0.06, P0.07, P0.08 e P0.09**
 
 Il collaudo esegue il binario Release di `ETL.TariUtentiSepi` con il parser e le transazioni reali. Confronta il codice restituito a Windows, la diagnostica e i dati persistiti. Ogni prova negativa verifica la causa prevista e lo stato delle tabelle, inclusi i casi in cui il server ha già confermato la transazione.
 
@@ -18,7 +18,7 @@ Il [workflow](../../.github/workflows/integration-sql2022.yml) è separato dalla
 
 ## Criteri di accettazione
 
-I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis, gli 8 di P0.06, i 2 di P0.07 e i 15 di P0.08 si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **112 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
+I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis, gli 8 di P0.06, i 2 di P0.07, i 15 di P0.08 e i 13 di P0.09 si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **138 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
 
 | Prova | Codice ETL | Riscontro SQL |
 |---|---:|---|
@@ -35,7 +35,7 @@ I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis, gli 8 di P0.06, i 2 di P
 | Inserimento nel registro negato | 1 | Fallimento dopo la copia e ripristino dello snapshot |
 | Nuovo tentativo dello stesso lotto dopo il ripristino dei permessi | 0 | Tre utenti del terzo lotto e una sola registrazione aggiuntiva |
 
-Per il lotto già acquisito e per ogni errore precedente al commit, la suite confronta tutte le colonne delle righe di `UTENTI` e `UTENTI_AGGIORNAMENTI` prima e dopo l'esecuzione, inclusi ID, valori nulli e date. Per le acquisizioni verifica codici soggetto, testo Windows-1252 con accenti e apostrofi, superficie normalizzata, numero di utenti e registrazione del lotto con cardinalità e data.
+Per il lotto già acquisito e per ogni errore precedente al commit, la suite confronta tutte le colonne delle righe di `UTENTI` e `UTENTI_AGGIORNAMENTI` prima e dopo l'esecuzione, inclusi ID, valori nulli e date. Per le acquisizioni verifica codici soggetto, testo Windows-1252 con accenti e apostrofi, valori tipizzati di NCF, superficie e date di occupazione, numero di utenti e registrazione del lotto con cardinalità e data.
 
 ## P0.05 – Gestione della concorrenza e riconciliazione post-caricamento
 
@@ -121,6 +121,27 @@ Le [prove di consegna](ConsegnaCsv.cs) utilizzano un terzo database temporaneo p
 | CSV stabile e successivo lotto con manifest | Avviso di garanzie ridotte nel primo caso. Verifica del manifest nel secondo |
 
 Per ogni rifiuto si confrontano interamente le due tabelle e si verifica il codice 1. Il test di stabilità usa tempi di modifica controllati. Lo script PowerShell riceve il conteggio previsto dallo scenario e opera esclusivamente su dati sintetici.
+
+## P0.09 – Vincoli di UTENTI
+
+Le [prove SQL dirette](TipiUtenze.cs) usano il login ETL e verificano i vincoli indipendentemente dal parser.
+
+| Prova | Risultato atteso |
+|---|---|
+| Valori facoltativi assenti, numeri ai limiti positivi, date coincidenti o successive | Inserimenti ammessi e annullati al termine della prova |
+| NCF e superficie uguali a zero o negativi | Errore SQL 547 per ciascun inserimento |
+| Data iniziale assente o data finale precedente | Errore SQL 515 per l'inizio assente e 547 per l'intervallo invertito |
+
+Altre dieci prove usano un database effimero con le quattro colonne testuali di `alpha.4`.
+
+| Prove | Risultato atteso |
+|---|---|
+| ETL con vecchio schema e migrazione con tabella popolata | Codice ETL 1 ed errore SQL 51006, schema e dati invariati |
+| Struttura inattesa su tabella vuota | Errore SQL 51007 |
+| Doppia migrazione a tabella vuota e prima acquisizione | Registro conservato, date e numeri tipizzati, zeri convertiti in `NULL` |
+| Inizio assente, fine precedente, NCF eccessivo, migliaia irregolari, superficie con tre decimali | Cinque lotti rifiutati alla seconda riga dati con codice 1, entrambe le tabelle invariate |
+
+Solo la preparazione del collaudo rimuove la riga sintetica prima delle prove a tabella vuota.
 
 ## Isolamento
 

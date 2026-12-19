@@ -30,7 +30,8 @@ Database/
 │   ├── CreazioneTabelle.sql
 │   └── CreazioneStoredProcedure.sql
 ├── Migrazioni/
-│   └── P0.05-bis.sql
+│   ├── P0.05-bis.sql
+│   └── P0.09.sql
 └── README.md
 ```
 
@@ -42,6 +43,7 @@ La cartella `DDL` (Data Definition Language) contiene gli script per la definizi
 | [CreazioneTabelle.sql](DDL/CreazioneTabelle.sql) | Crea tabelle, chiavi primarie, indici, vincoli e proprietà estese. |
 | [CreazioneStoredProcedure.sql](DDL/CreazioneStoredProcedure.sql) | Crea o aggiorna la procedura di preparazione e configura il ruolo ETL. |
 | [P0.05-bis.sql](Migrazioni/P0.05-bis.sql) | Aggiunge l'identificativo del tentativo ai database esistenti. |
+| [P0.09.sql](Migrazioni/P0.09.sql) | Aggiorna tipi e vincoli di `UTENTI` solo a tabella vuota. |
 
 ## 4. Modello dei dati
 
@@ -70,7 +72,14 @@ Le informazioni comprendono:
 
 La chiave `id` identifica il record nel database. Per identificare le utenze nel gestionale SEPi occorre fare riferimento ai dati della sorgente.
 
-Le date di occupazione, la superficie e il numero dei componenti familiari sono memorizzati come testo. Prima di ordinare cronologicamente le date o aggregare i valori numerici, verificare il formato del CSV e convertire i campi nel tipo appropriato.
+| Colonna | Tipo SQL | Valori ammessi |
+|---|---|---|
+| `ncf` | `smallint NULL` | Da 1 a 32 767 oppure `NULL` |
+| `superficie` | `decimal(10,2) NULL` | Da 0,01 a 99 999 999,99 m² oppure `NULL` |
+| `data_inizio_occupazione` | `date NOT NULL` | Data obbligatoria |
+| `data_fine_occupazione` | `date NULL` | Data uguale o successiva all'inizio oppure `NULL` |
+
+I vincoli `ck_UTENTI_ncf`, `ck_UTENTI_superficie` e `ck_UTENTI_date_occupazione` valgono anche per gli inserimenti diretti. La copia massiva dell'ETL usa `CheckConstraints` e `KeepNulls`. La fonte di aggiornamento di NCF rimane testuale.
 
 ### 4.2 UTENTI_AGGIORNAMENTI
 
@@ -96,11 +105,12 @@ Il vincolo `df_UTENTI_AGGIORNAMENTI_data_ora` assegna a `data_ora` il valore di 
 | Colonna | Minuscolo con separatore `_` | `codice_fiscale` |
 | Chiave primaria | Prefisso `pk_` | `pk_UTENTI` |
 | Indice | Prefisso `ix_` | `ix_UTENTI_Codice_Fiscale` |
+| Vincolo di controllo | Prefisso `ck_` | `ck_UTENTI_ncf` |
 | Vincolo di default | Prefisso `df_` | `df_UTENTI_AGGIORNAMENTI_data_ora` |
 
 ## 6. Collation
 
-Tutte le colonne testuali dello schema `tari_utenti_sepi` usano `Latin1_General_100_CI_AS_SC`. La regola si applica alle 30 colonne `nvarchar` di `UTENTI` e alla chiave `aggiornamento` di tipo `char(8)` di `UTENTI_AGGIORNAMENTI`.
+Tutte le colonne testuali dello schema `tari_utenti_sepi` usano `Latin1_General_100_CI_AS_SC`. La regola si applica alle 26 colonne `nvarchar` di `UTENTI` e alla chiave `aggiornamento` di tipo `char(8)` di `UTENTI_AGGIORNAMENTI`.
 
 - `CI` non distingue maiuscole e minuscole nei confronti, anche per `codice_fiscale` e per la chiave primaria `aggiornamento`. Non altera il testo memorizzato.
 - `AS` distingue le lettere accentate da quelle senza accento.
@@ -151,6 +161,8 @@ L'atomicità riguarda il singolo script. Se la creazione delle tabelle fallisce,
 | `51003` | Transazione di caricamento mancante o non confermabile. |
 | `51004` | Blocco esclusivo della transazione mancante. |
 | `51005` | Nome del ruolo di esecuzione già assegnato a un altro tipo di principal. |
+| `51006` | Aggiornamento P0.09 bloccato perché `UTENTI` contiene righe. |
+| `51007` | Tipi o vincoli incompatibili con P0.09. |
 
 Gli errori nativi di SQL Server mantengono il proprio codice identificativo.
 
@@ -169,7 +181,7 @@ WHERE object_id = OBJECT_ID(N'tari_utenti_sepi.UTENTI_AGGIORNAMENTI')
   AND name = N'id_esecuzione';
 ```
 
-L'ETL verifica la colonna prima di cancellare lo snapshot e non esegue DDL. È possibile tornare al binario precedente mantenendo la colonna facoltativa. Rimuoverla farebbe perdere gli identificativi già raccolti.
+L'ETL verifica la colonna prima di cancellare lo snapshot e non esegue DDL. La sola aggiunta di `id_esecuzione` è compatibile con il binario precedente. P0.09 richiede invece di allineare schema e binario. Rimuoverla farebbe perdere gli identificativi già raccolti.
 
 ### 7.7 Privilegi di esecuzione (P0.06)
 
@@ -198,6 +210,35 @@ SELECT * FROM sys.fn_my_permissions(N'tari_utenti_sepi.PreparaCaricamento', N'OB
 La procedura a testo fisso, senza parametri, esegue `DELETE` con blocco della tabella e `DBCC CHECKIDENT` nel contesto del proprietario. Richiede una transazione attiva e il blocco esclusivo di P0.05. La transazione resta sotto il controllo dell'ETL. La copia massiva verifica i vincoli ed esegue gli eventuali trigger di inserimento.
 
 Il ruolo autorizza la sostituzione integrale dello snapshot. Il blocco coordina le esecuzioni e non impedisce a un titolare del ruolo di avviare una sostituzione. Riservare questo ruolo al servizio ETL e la modifica della procedura e dei trigger al DBA. L'eseguibile P0.06 richiede anche il nuovo [formato dell'INI](../README.md#121-credenziali-e-cifratura-sql-server-p006).
+
+### 7.8 Aggiornamento P0.09
+
+Le installazioni nuove usano direttamente il DDL aggiornato. Per lo schema testuale di `v1.1.0-alpha.4`, fermare l'ETL e verificare il database di destinazione e la presenza di righe.
+
+```sql
+SELECT DB_NAME() AS database_corrente, COUNT_BIG(*) AS righe
+FROM tari_utenti_sepi.UTENTI;
+```
+
+**Se sono presenti righe, fermarsi.** La gestione dello snapshot esistente richiede un intervento separato. Non svuotare la tabella per aggirare il controllo. Il registro conserva l'identità dei lotti elaborati e il rilancio di un lotto già registrato non ripopola la tabella.
+
+Con tabella vuota, eseguire [P0.09.sql](Migrazioni/P0.09.sql) con un account abilitato alla modifica del DDL. Nella stessa transazione lo script ripete il controllo con blocco esclusivo, modifica i quattro tipi, aggiunge i tre vincoli e aggiorna le descrizioni. Non cambia `UTENTI_AGGIORNAMENTI`. Lo script è ripetibile finché `UTENTI` rimane vuota. In caso di errore esegue il rollback.
+
+Verificare i quattro tipi e la nullabilità secondo la sezione 4.1. Per i tre vincoli attesi verificare la definizione e che `is_disabled` e `is_not_trusted` siano entrambi zero.
+
+```sql
+SELECT name, TYPE_NAME(user_type_id) AS tipo, [precision], [scale], is_nullable
+FROM sys.columns
+WHERE object_id = OBJECT_ID(N'tari_utenti_sepi.UTENTI')
+  AND name IN (N'ncf', N'superficie', N'data_inizio_occupazione', N'data_fine_occupazione');
+
+SELECT name, definition, is_disabled, is_not_trusted
+FROM sys.check_constraints
+WHERE parent_object_id = OBJECT_ID(N'tari_utenti_sepi.UTENTI')
+  AND name IN (N'ck_UTENTI_ncf', N'ck_UTENTI_superficie', N'ck_UTENTI_date_occupazione');
+```
+
+Riavviare solo il binario aggiornato. Per i nuovi lotti l'ETL verifica i tipi e la nullabilità prima di invocare `PreparaCaricamento`. In caso di schema incompatibile restituisce codice `1` e mantiene entrambe le tabelle invariate.
 
 ## 8. Verifica dell'installazione
 
@@ -258,7 +299,7 @@ ORDER BY t.name, i.index_id;
 
 ### 8.5 Collation delle colonne testuali
 
-Verificare che siano presenti 31 colonne testuali (30 in `UTENTI` e una in `UTENTI_AGGIORNAMENTI`) e che tutte abbiano collation `Latin1_General_100_CI_AS_SC`. La query è di sola lettura.
+Verificare che siano presenti 27 colonne testuali (26 in `UTENTI` e una in `UTENTI_AGGIORNAMENTI`) e che tutte abbiano collation `Latin1_General_100_CI_AS_SC`. La query è di sola lettura.
 
 ```sql
 SELECT
@@ -275,7 +316,7 @@ WHERE s.name = N'tari_utenti_sepi'
 ORDER BY t.name, c.column_id;
 ```
 
-Sono attese 31 righe con `conforme = 1`.
+Sono attese 27 righe con `conforme = 1`.
 
 ## 9. Documentazione dei metadati
 

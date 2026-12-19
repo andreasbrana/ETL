@@ -17,7 +17,8 @@ namespace ETL.TariUtentiSepi.Tests
         {
             // Solo nel secondo database effimero, con uno storico anteriore a P0.05-bis.
             _db.Esegue($@"ALTER TABLE {RegistroSql} DROP COLUMN id_esecuzione;
-                INSERT INTO tari_utenti_sepi.UTENTI (codice_soggetto) VALUES ('A1'), ('A2'), ('A3');
+                INSERT INTO tari_utenti_sepi.UTENTI (codice_soggetto, data_inizio_occupazione)
+                SELECT codice, DATEFROMPARTS(2026, 1, 1) FROM (VALUES ('A1'), ('A2'), ('A3')) AS dati(codice);
                 INSERT INTO {RegistroSql} (aggiornamento, cardinalita) VALUES ('20261201', 3);");
             VerificaInvarianza("Schema precedente senza migrazione", "20261202", Csv("B", 3),
                 "verificare la migrazione P0.05-bis");

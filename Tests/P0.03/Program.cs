@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Data;
 using System.Reflection;
@@ -28,6 +29,7 @@ namespace ETL.TariUtentiSepi.Tests
             var campi = Enumerable.Repeat(string.Empty, Intestazione.Length).ToArray();
             campi[0] = "00000001";
             campi[2] = nome;
+            campi[16] = "29/02/2024";
             return campi;
         }
 
@@ -118,6 +120,71 @@ namespace ETL.TariUtentiSepi.Tests
             Asserisce(!Configurazione.ProvaInterpretaSogliaCardinalita(valore, out _));
         }
 
+        private static IEnumerable<(string Nome, Action Esegui)> ProveTipi()
+        {
+            foreach (var (indice, testo, atteso) in new (int, string, object)[]
+            {
+                (16, "01/02/2026", new DateTime(2026, 2, 1)),
+                (16, "29/02/2024", new DateTime(2024, 2, 29)),
+                (17, "", DBNull.Value),
+                (17, "29/02/2024", new DateTime(2024, 2, 29)),
+                (17, "01/03/2024", new DateTime(2024, 3, 1)),
+                (27, " 0003 ", (short)3),
+                (27, "32767", short.MaxValue),
+                (27, "32.767", short.MaxValue),
+                (29, "0,01", 0.01m),
+                (29, "0,50", 0.50m),
+                (29, " 1.234,56 ", 1234.56m),
+                (29, "12.345.678,9", 12345678.9m),
+                (29, "99.999.999,99", 99999999.99m),
+                (29, "99999999,99", 99999999.99m),
+                (29, "0012", 12m)
+            })
+                yield return ($"{Intestazione[indice]} tipizzato da '{testo}'", () => Verifica(indice, testo, atteso));
+
+            foreach (int indice in new[] { 27, 29 })
+                foreach (string testo in new[] { "", "  ", "0", "0000", "0,00" })
+                    yield return ($"{Intestazione[indice]} nullo da '{testo}'", () => Verifica(indice, testo, DBNull.Value));
+
+            static void Verifica(int indice, string testo, object atteso)
+            {
+                var campi = CreaRecord();
+                campi[indice] = testo;
+                var utenze = NuovaUtenza();
+                Legge(utenze, Header + "\n" + Riga(campi));
+                AsserisceValore(utenze, Intestazione[indice], atteso);
+            }
+
+            foreach (var (indice, errati) in new[]
+            {
+                (16, new[] { "", " ", "2026-01-31", "20260131", "1/02/2024", "29/02/2023", "31/04/2026", "01/02/2026 10:00" }),
+                (17, new[] { "28/02/2024", "01/03/24", "31/11/2024", "NULL" }),
+                (27, new[] { "32768", "32.768", "3,00", "1,5", "1.5", "-1", "NULL" }),
+                (29, new[] { "100.000.000,00", "0,001", "0.50", ",50", "1,", "-0,01", "12.34,56", "1..000",
+                    "1,234.56", "1.000,1,2", "1 000,00", "1e2", "NULL", "DATO_RISERVATO" })
+            })
+                foreach (string testo in errati)
+                    yield return ($"Rifiuto {Intestazione[indice]} '{testo}' dopo una riga valida", () =>
+                    {
+                        var campi = CreaRecord();
+                        campi[indice] = testo;
+                        var traccia = new Esecuzione();
+                        var utenze = new Utenze(null, "20261217", traccia);
+                        try
+                        {
+                            Legge(utenze, Header + "\n" + Riga(CreaRecord()) + "\n" + Riga(campi));
+                            throw new Exception("Valore non valido acquisito.");
+                        }
+                        catch (ErroreProcedura errore)
+                        {
+                            Asserisce(errore.Message.Contains("riga CSV 3") && errore.Message.Contains(Intestazione[indice])
+                                && !errore.Message.Contains("DATO_RISERVATO"));
+                        }
+                        Asserisce(traccia.Conteggi == "lette=2 validate=1 caricate=0 scartate=1");
+                        Rifiuta(() => utenze.SovrascriveDati());
+                    });
+        }
+
         private static int Main()
         {
             string record = Riga(CreaRecord());
@@ -201,7 +268,7 @@ namespace ETL.TariUtentiSepi.Tests
                     campi[29] = "123,00";
                     var utenze = NuovaUtenza();
                     Legge(utenze, Header + ";\n" + Riga(campi) + ";", true);
-                    AsserisceValore(utenze, "Superficie", "123");
+                    AsserisceValore(utenze, "Superficie", 123m);
                 }),
                 ("Intestazione senza terminatore obbligatorio", () => RifiutaCsv(Header + "\n" + record + ";", true)),
                 ("Record senza terminatore obbligatorio", () =>
@@ -270,7 +337,7 @@ namespace ETL.TariUtentiSepi.Tests
                 ("Soglia oltre 100", () => SogliaNonValida("100.01")),
                 ("Soglia con virgola", () => SogliaNonValida("12,5")),
                 ("Soglia non numerica", () => SogliaNonValida("abc"))
-            };
+            }.Concat(ProveTipi()).ToArray();
 
             int errori = 0;
             foreach (var test in tests)

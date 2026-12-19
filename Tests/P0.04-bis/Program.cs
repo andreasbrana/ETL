@@ -41,6 +41,7 @@ namespace ETL.TariUtentiSepi.Tests
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve());
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP005Bis()));
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP008()));
+                    DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP009()));
                 }
 
                 Console.WriteLine($"Integrazione ETL e sicurezza - {_superati} prove superate.");
@@ -104,6 +105,7 @@ file_password=test.dpapi");
                     return;
                 }
 
+                VerificaVincoliUtenti();
                 Carica("Prima acquisizione", "20261201", "A", 4, 1);
                 VerificaP007();
                 VerificaP006();

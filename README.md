@@ -131,7 +131,7 @@ SEPi S.p.A. fornisce i dati delle utenze TARI del Comune di Pisa tramite un flus
 
 ### 5.3 Conservazione dei dati sorgente
 
-Il modello conserva in formato testuale le date di occupazione, la superficie e il numero dei componenti familiari. Questa scelta limita le trasformazioni irreversibili durante l'acquisizione. Le applicazioni che eseguono calcoli o ordinamenti cronologici devono convertire i valori tenendo conto del formato della sorgente.
+In `UTENTI` la data iniziale di occupazione è obbligatoria. La data finale può mancare oppure coincidere con l'inizio o seguirlo. Entrambe sono di tipo `date`. Il numero dei componenti familiari (`smallint`) e la superficie in metri quadrati (`decimal(10,2)`) ammettono solo valori positivi o `NULL`. Per questi quattro campi viene memorizzato il valore tipizzato. La grafia originale del CSV non è ricostruibile dalla tabella. I [vincoli SQL](Database/README.md#41-utenti) proteggono anche le scritture dirette.
 
 ### 5.4 Caratteristiche del tracciato
 
@@ -140,7 +140,7 @@ Le specifiche di interscambio dovranno definire:
 - Convenzione di denominazione dei file, identificativo del lotto e periodicità di trasmissione.
 - Codifica dei caratteri, separatore dei campi e delimitatore dei valori testuali.
 - Presenza e struttura dell'intestazione, numero e ordine delle colonne.
-- Formato delle date e rappresentazione dei numeri e dei valori mancanti.
+- Conferma dei formati di data, dei numeri e dei valori mancanti gestiti dall'ETL (§6.2).
 
 ## 6. Processo ETL
 
@@ -194,6 +194,21 @@ L'analisi di uno snapshot SEPi del 16 dicembre 2026 ha evidenziato 30 campi info
 
 Restano invariati i controlli di P0.03, compresi il rifiuto delle intestazioni non valide e dei flussi senza record, la verifica delle lunghezze e l'invalidazione dei dati parziali in caso di errore.
 
+#### P0.09 – NCF, superficie e date di occupazione
+
+Il parser valida l'intero lotto prima della transazione e passa a `SqlBulkCopy` valori di tipo `Int16`, `Decimal` e `DateTime`. Il formato è indipendente dalle impostazioni locali di Windows e dalla lingua della sessione SQL.
+
+| Campo CSV | Regola | Esempio |
+|---|---|---|
+| Data inizio occupazione | Data di calendario obbligatoria nel formato esatto `gg/MM/aaaa` | `29/02/2024` |
+| Data fine occupazione | Stesso formato, uguale o successiva all'inizio. Campo vuoto ammesso | `01/03/2024` |
+| NCF | Intero fino a 32 767 | `0003` → `3` |
+| Superficie | Fino a otto cifre intere e due decimali, con virgola decimale | `1.234,56` → `1234.56` |
+
+Nei campi numerici gli spazi esterni vengono rimossi. Il punto facoltativo separa gruppi di tre cifre. I campi vuoti e gli zeri, inclusi `0000` e `0,00`, diventano `NULL` per entrambi i numeri. La superficie `0,50` vale mezzo metro quadrato. Una data finale vuota diventa `NULL`.
+
+Date impossibili o invertite, valori negativi o fuori intervallo, numeri con raggruppamenti irregolari, più di due decimali, NCF positivo con virgola e la stringa letterale `NULL` nei quattro campi bloccano l'intero lotto con codice `1`. Il log identifica la riga e il campo senza riportare il valore. Le regole per foglio, numero, subalterno e fonte di aggiornamento di NCF rimangono quelle della versione precedente.
+
 #### Controllo opzionale della riduzione di cardinalità
 
 Se presente il parametro INI `riduzione_massima_cardinalita_percentuale` (vedi sezione 12), prima della cancellazione la transazione legge l'ultima cardinalità registrata in `UTENTI_AGGIORNAMENTI`, ordinando per `data_ora DESC, aggiornamento DESC`, e blocca lo snapshot quando la riduzione supera la soglia.
@@ -214,7 +229,7 @@ La prima consultazione del registro evita di leggere un CSV già acquisito. Dura
 
 1. Acquisire con `sys.sp_getapplock` un blocco esclusivo sulla risorsa `ETL.TariUtentiSepi:UTENTI:<object_id>`. Il blocco è comune a tutti i lotti della stessa tabella nel database, anche se le esecuzioni partono da host diversi. SQL Server lo rilascia al commit o al rollback.
 2. Rileggere il registro con `UPDLOCK, HOLDLOCK`. Se il lotto è stato acquisito nel frattempo, chiudere la transazione senza scritture e uscire con codice `0`. Se il lotto è inedito ma esiste una data `yyyyMMdd` successiva, interrompere con codice `1` per preservare lo snapshot più recente.
-3. Applicare l'eventuale soglia di riduzione, cancellare lo snapshot con blocco esclusivo sulla tabella e caricare tutte le righe con `SqlBulkCopy` nella stessa transazione.
+3. Verificare lo schema del registro e i tipi e la nullabilità dei quattro campi di P0.09. Applicare l'eventuale soglia di riduzione, cancellare lo snapshot con blocco esclusivo sulla tabella e caricare tutte le righe con `SqlBulkCopy` nella stessa transazione.
 4. Confrontare `COUNT_BIG(*)` su `UTENTI` con il numero di record validati. Inserire nel registro il conteggio verificato. Rileggere la registrazione del lotto, che deve essere unica e avere la stessa cardinalità, e ricontare `UTENTI` per rilevare anche modifiche causate dalla registrazione.
 5. Eseguire il commit solo dopo tutti i riscontri. Il log riporta `righe riconciliate` per le nuove acquisizioni. Una discordanza comporta rollback e codice `1`.
 
@@ -309,7 +324,7 @@ La chiave primaria identifica il record nel database di destinazione.
 
 ### 7.3 Regole di confronto dei dati testuali
 
-Tutte le 31 colonne testuali utilizzano esplicitamente `Latin1_General_100_CI_AS_SC`, indipendentemente dalla collation predefinita del database.
+Tutte le 27 colonne testuali utilizzano esplicitamente `Latin1_General_100_CI_AS_SC`, indipendentemente dalla collation predefinita del database.
 
 | Proprietà | Significato |
 |---|---|
@@ -317,7 +332,7 @@ Tutte le 31 colonne testuali utilizzano esplicitamente `Latin1_General_100_CI_AS
 | `AS` | Distingue lettere accentate e non accentate |
 | `SC` | Supporta i caratteri Unicode supplementari nelle colonne `nvarchar` |
 
-I valori testuali memorizzati mantengono la loro rappresentazione originale. Le installazioni esistenti richiedono una migrazione dedicata e una verifica preventiva dell'univocità della chiave `aggiornamento`.
+La collation disciplina i confronti fra stringhe. Le installazioni esistenti richiedono una migrazione dedicata e una verifica preventiva dell'univocità della chiave `aggiornamento`.
 
 La [documentazione del database](Database/README.md) descrive strutture, indici, vincoli e modalità di installazione.
 
@@ -342,7 +357,8 @@ ETL.TariUtentiSepi/
 │   │   ├── CreazioneTabelle.sql
 │   │   └── CreazioneStoredProcedure.sql
 │   ├── Migrazioni/
-│   │   └── P0.05-bis.sql
+│   │   ├── P0.05-bis.sql
+│   │   └── P0.09.sql
 │   └── README.md
 ├── ETL.TariUtentiSepi/
 │   ├── Properties/
@@ -414,7 +430,9 @@ Per la prima installazione, selezionare il database di destinazione in SSMS e se
 | 2 | [CreazioneTabelle.sql](Database/DDL/CreazioneTabelle.sql) |
 | 3 | [CreazioneStoredProcedure.sql](Database/DDL/CreazioneStoredProcedure.sql) — installa la procedura di preparazione e il ruolo ETL |
 
-Per aggiornare un database esistente fermare l'ETL, applicare la [migrazione P0.05-bis](Database/Migrazioni/P0.05-bis.sql) se manca `id_esecuzione`, quindi eseguire il terzo script. Seguire le [istruzioni sui privilegi](Database/README.md#77-privilegi-di-esecuzione-p006) e aggiornare la sezione `[DATABASE]` dell'INI (§12). Le nuove installazioni includono già la colonna.
+Per aggiornare un database esistente fermare l'ETL. Se le quattro colonne sono ancora testuali, la [migrazione P0.09](Database/Migrazioni/P0.09.sql) richiede **`UTENTI` vuota**. Se la tabella contiene righe, sospendere l'aggiornamento e gestire separatamente lo snapshot. Lo script conserva il registro e non cancella dati. Consultare le [istruzioni di aggiornamento](Database/README.md#78-aggiornamento-p009).
+
+Per le installazioni antecedenti a P0.05-bis applicare anche la [migrazione del registro](Database/Migrazioni/P0.05-bis.sql) se manca `id_esecuzione`. Per P0.06 eseguire il terzo script, seguire le [istruzioni sui privilegi](Database/README.md#77-privilegi-di-esecuzione-p006) e aggiornare la sezione `[DATABASE]` dell'INI (§12). Le nuove installazioni includono già tutte le modifiche.
 
 ### 11.3 Compilazione
 
@@ -440,7 +458,7 @@ La compilazione automatica non esegue il processo ETL e non accede al database. 
 
 Il workflow dedicato [Integration Tests – SQL Server 2022](.github/workflows/integration-sql2022.yml) si avvia manualmente da **Actions → Integration Tests – SQL Server 2022 → Run workflow**. Compila l'ETL in Release, installa SQL Server 2022 Express su Windows e applica il DDL del repository a un database temporaneo con compatibilità 160.
 
-Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05, 9 scenari P0.05-bis, 8 scenari P0.06, 2 scenari P0.07 e 15 scenari P0.08. Il workflow li esegue con `-a` e `-a -p`, per un totale di 112 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
+Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05, 9 scenari P0.05-bis, 8 scenari P0.06, 2 scenari P0.07, 15 scenari P0.08 e 13 scenari P0.09. Il workflow li esegue con `-a` e `-a -p`, per un totale di 138 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
 
 ### 11.4 Distribuzione
 
@@ -697,13 +715,13 @@ Use synthetic or properly anonymized data for development, testing, and demonstr
 | Configurazione operativa | Lettura INI disponibile; codifica e separatore terminale obbligatori (P0.03-bis); controllo percentuale della cardinalità configurabile |
 | Acquisizione del CSV e validazione del tracciato | Controlli strutturali e protezione dai flussi senza record implementati (P0.03); parser adeguato allo snapshot esaminato (P0.03-bis); tracciato da formalizzare con SEPi |
 | Integrità del file sorgente | Manifest con verifica del lotto, dimensione, SHA-256 e conteggio. Modalità transitoria esplicita per il solo CSV (P0.08, §12.3) |
-| Elaborazione dei record | Da implementare |
+| Elaborazione dei record | Conversione e controllo di NCF, superficie e date di occupazione (P0.09, §6.2) |
 | Caricamento e gestione delle transazioni | Blocco esclusivo, verifica del lotto e rollback (P0.05, §6.3) |
 | Registrazione degli aggiornamenti | Riconciliazione di CSV, tabella e registro prima del commit (P0.05) |
 | Errore durante il commit | Verifica del tentativo su una nuova sessione SQL, senza nuovo caricamento (P0.05-bis) |
 | Logging applicativo e codici di uscita | Esito e codici di uscita (§13.3), identificativo comune al registro SQL, durata, conteggi e categoria degli errori (P0.07, §15.4) |
 | Test automatici | [Parser e cardinalità](Tests/P0.03/) e [propagazione degli esiti](Tests/P0.04/) |
-| Collaudo di integrazione | [P0.04-bis, P0.05, P0.05-bis, P0.06, P0.07 e P0.08](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
+| Collaudo di integrazione | [P0.04-bis, P0.05, P0.05-bis, P0.06, P0.07, P0.08 e P0.09](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
 | Collaudo funzionale nell’ambiente operativo | Da effettuare |
 
 ## 18. Technical documentation
